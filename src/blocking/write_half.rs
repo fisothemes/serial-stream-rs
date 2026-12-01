@@ -31,11 +31,18 @@ impl WriteHalf {
         Ok(self.inner.write_timeout())
     }
 
+    /// Bytes written but not yet sent by the driver.
+    pub fn bytes_to_write(&self) -> io::Result<usize> {
+        self.inner.bytes_to_write()
+    }
+
     /// Blocks until the driver has sent everything written so far.
     pub fn flush_hardware(&mut self) -> io::Result<()> {
         self.inner.flush_hardware()
     }
 }
+
+crate::handle::impl_as_handle!(WriteHalf);
 
 impl Write for WriteHalf {
     fn write(&mut self, buf: &[u8]) -> io::Result<usize> {

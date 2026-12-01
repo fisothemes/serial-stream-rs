@@ -1,3 +1,7 @@
+use std::fmt;
+use std::io;
+use std::str::FromStr;
+
 /// Line speed in bits per second.
 ///
 /// The constants cover the common rates. Use [`BaudRate::new`] or `From<u32>`
@@ -56,5 +60,24 @@ impl From<BaudRate> for u32 {
 impl Default for BaudRate {
     fn default() -> Self {
         Self::B9600
+    }
+}
+
+/// The rate as a number, such as `9600`.
+impl fmt::Display for BaudRate {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.0.fmt(f)
+    }
+}
+
+/// Parses a positive number, such as `"9600"`.
+impl FromStr for BaudRate {
+    type Err = io::Error;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        match s.trim().parse::<u32>() {
+            Ok(rate) if rate > 0 => Ok(Self(rate)),
+            _ => Err(super::parse_error("baud rate", s, "a positive number")),
+        }
     }
 }

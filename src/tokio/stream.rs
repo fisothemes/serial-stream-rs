@@ -59,6 +59,8 @@ impl<D: Direction> SerialStream<D> {
     }
 }
 
+crate::handle::impl_as_handle!(SerialStream<D>);
+
 impl<D: Direction> AsyncRead for SerialStream<D> {
     fn poll_read(
         self: Pin<&mut Self>,

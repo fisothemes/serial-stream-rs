@@ -17,8 +17,9 @@ use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
 use std::ptr;
 use std::time::Duration;
 use windows_sys::Win32::Devices::Communication::{
-    CLRRTS, COMMTIMEOUTS, DCB, EscapeCommFunction, GetCommState, PURGE_RXABORT, PURGE_RXCLEAR,
-    PURGE_TXABORT, PURGE_TXCLEAR, PurgeComm, SETRTS, SetCommState, SetCommTimeouts,
+    CLRRTS, COMMTIMEOUTS, COMSTAT, ClearCommError, DCB, EscapeCommFunction, GetCommState,
+    PURGE_RXABORT, PURGE_RXCLEAR, PURGE_TXABORT, PURGE_TXCLEAR, PurgeComm, SETRTS, SetCommState,
+    SetCommTimeouts,
 };
 use windows_sys::Win32::Foundation::{
     ERROR_OPERATION_ABORTED, GENERIC_READ, GENERIC_WRITE, HANDLE, INVALID_HANDLE_VALUE,
@@ -83,6 +84,18 @@ pub(crate) fn purge(handle: &impl AsRawHandle, what: Purge) -> io::Result<()> {
     };
     // SAFETY: `handle` is a live comm handle.
     check(unsafe { PurgeComm(raw(handle), flags) })
+}
+
+/// Bytes waiting in the driver's receive and transmit queues.
+pub(crate) fn queue_lengths(handle: &impl AsRawHandle) -> io::Result<(usize, usize)> {
+    let mut errors = 0;
+    // SAFETY: an all-zero COMSTAT is valid; `ClearCommError` fills it in.
+    let mut status: COMSTAT = unsafe { std::mem::zeroed() };
+    // This also clears the driver's line-error flags. The port is opened with
+    // `fAbortOnError` off, so nothing depends on them.
+    // SAFETY: `handle` is a live comm handle and both out pointers are valid.
+    check(unsafe { ClearCommError(raw(handle), &mut errors, &mut status) })?;
+    Ok((status.cbInQue as usize, status.cbOutQue as usize))
 }
 
 /// Blocks until the driver reports its transmit buffer empty.

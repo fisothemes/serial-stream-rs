@@ -25,6 +25,12 @@ impl InnerStream {
     pub(crate) fn purge(&self, _: Purge) -> io::Result<()> {
         match self.0 {}
     }
+    pub(crate) fn bytes_to_read(&self) -> io::Result<usize> {
+        match self.0 {}
+    }
+    pub(crate) fn bytes_to_write(&self) -> io::Result<usize> {
+        match self.0 {}
+    }
     pub(crate) fn flush_hardware(&self) -> io::Result<()> {
         match self.0 {}
     }

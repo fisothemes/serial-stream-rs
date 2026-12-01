@@ -30,7 +30,14 @@ impl ReadHalf {
     pub fn read_timeout(&self) -> io::Result<Option<Duration>> {
         Ok(self.inner.read_timeout())
     }
+
+    /// Bytes received by the driver and not yet read.
+    pub fn bytes_to_read(&self) -> io::Result<usize> {
+        self.inner.bytes_to_read()
+    }
 }
+
+crate::handle::impl_as_handle!(ReadHalf);
 
 impl Read for ReadHalf {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {

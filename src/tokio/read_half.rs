@@ -22,6 +22,8 @@ impl ReadHalf {
     }
 }
 
+crate::handle::impl_as_handle!(ReadHalf);
+
 impl AsyncRead for ReadHalf {
     fn poll_read(
         self: Pin<&mut Self>,

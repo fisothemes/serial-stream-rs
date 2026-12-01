@@ -9,7 +9,7 @@ description = "Serial ports that behave like std::net::TcpStream, with blocking 
 readme = "README.md"
 keywords = ["serial", "serialport", "uart", "rs485", "tokio"]
 categories = ["hardware-support", "asynchronous", "os::windows-apis"]
-include = ["/src", "/examples", "/tests", "/README.md", "/LICENSE"]
+include = ["/src", "/examples", "/tests", "/README.md", "/CHANGELOG.md", "/LICENSE"]
 
 [package.metadata.docs.rs]
 all-features = true

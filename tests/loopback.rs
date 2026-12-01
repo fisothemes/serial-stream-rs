@@ -97,3 +97,32 @@ fn split_across_threads() {
     assert_eq!(&buf, b"ping");
     echo.join().unwrap();
 }
+
+#[test]
+fn buffer_counts() {
+    let (_lock, (a, b)) = require_ports!();
+    let mut tx = SerialStream::open(a.as_str()).unwrap();
+    let mut rx = SerialStream::open(b.as_str()).unwrap();
+
+    tx.write_all(b"12345").unwrap();
+    tx.flush_hardware().unwrap();
+    assert_eq!(tx.bytes_to_write().unwrap(), 0);
+
+    // Give the bytes time to cross at 9600 baud (about 5 ms) and reach the driver.
+    thread::sleep(Duration::from_millis(100));
+    assert_eq!(rx.bytes_to_read().unwrap(), 5);
+
+    let mut buf = [0; 5];
+    rx.read_exact(&mut buf).unwrap();
+    assert_eq!(rx.bytes_to_read().unwrap(), 0);
+}
+
+#[cfg(windows)]
+#[test]
+fn split_halves_share_one_handle() {
+    use std::os::windows::io::AsRawHandle;
+    let (_lock, (a, _b)) = require_ports!();
+    let (reader, writer) = SerialStream::open(a.as_str()).unwrap().try_split().unwrap();
+    assert!(!reader.as_raw_handle().is_null());
+    assert_eq!(reader.as_raw_handle(), writer.as_raw_handle());
+}

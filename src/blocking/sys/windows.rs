@@ -6,7 +6,7 @@ use crate::Purge;
 use crate::config::{Direction, SerialConfig};
 use crate::sys::{self, RtsControl};
 use std::io;
-use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
+use std::os::windows::io::{AsHandle, AsRawHandle, BorrowedHandle, FromRawHandle, OwnedHandle};
 use std::ptr;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
@@ -98,6 +98,18 @@ impl InnerStream {
 
     pub(crate) fn purge(&self, what: Purge) -> io::Result<()> {
         sys::purge(&self.shared.handle, what)
+    }
+
+    pub(crate) fn bytes_to_read(&self) -> io::Result<usize> {
+        Ok(sys::queue_lengths(&self.shared.handle)?.0)
+    }
+
+    pub(crate) fn bytes_to_write(&self) -> io::Result<usize> {
+        Ok(sys::queue_lengths(&self.shared.handle)?.1)
+    }
+
+    pub(crate) fn as_handle(&self) -> BorrowedHandle<'_> {
+        self.shared.handle.as_handle()
     }
 
     pub(crate) fn flush_hardware(&self) -> io::Result<()> {

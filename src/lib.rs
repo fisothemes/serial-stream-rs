@@ -7,6 +7,7 @@ pub mod blocking;
 #[cfg_attr(docsrs, doc(cfg(feature = "tokio")))]
 pub mod tokio;
 
+mod handle;
 pub(crate) mod sys;
 
 mod config;

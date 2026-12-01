@@ -84,6 +84,16 @@ impl<D: Direction> SerialStream<D> {
         Ok(self.inner.write_timeout())
     }
 
+    /// Bytes received by the driver and not yet read.
+    pub fn bytes_to_read(&self) -> io::Result<usize> {
+        self.inner.bytes_to_read()
+    }
+
+    /// Bytes written but not yet sent by the driver.
+    pub fn bytes_to_write(&self) -> io::Result<usize> {
+        self.inner.bytes_to_write()
+    }
+
     /// Blocks until the driver has sent everything written so far.
     ///
     /// Some USB adapters report this before the last bit has left the wire.
@@ -103,6 +113,8 @@ impl<D: Direction> SerialStream<D> {
         SerialStream::from_inner(self.inner)
     }
 }
+
+crate::handle::impl_as_handle!(SerialStream<D>);
 
 impl<D: Direction> Read for SerialStream<D> {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {

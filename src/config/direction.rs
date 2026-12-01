@@ -84,24 +84,28 @@ impl AutoHalfDuplex {
     }
 
     /// Time between raising RTS and sending the first bit.
+    #[must_use]
     pub fn with_delay_before_send(mut self, value: Duration) -> Self {
         self.delay_before_send = value;
         self
     }
 
     /// Time between the last bit and lowering RTS.
+    #[must_use]
     pub fn with_delay_after_send(mut self, value: Duration) -> Self {
         self.delay_after_send = value;
         self
     }
 
     /// Drives RTS low while sending instead of high.
+    #[must_use]
     pub fn with_invert_rts(mut self, value: bool) -> Self {
         self.invert_rts = value;
         self
     }
 
     /// Switches on the adapter's bus termination resistor, if it has one.
+    #[must_use]
     pub fn with_terminate_bus(mut self, value: bool) -> Self {
         self.terminate_bus = value;
         self

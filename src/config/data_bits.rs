@@ -1,4 +1,6 @@
+use std::fmt;
 use std::io;
+use std::str::FromStr;
 
 /// Number of data bits in each character. The default is eight.
 ///
@@ -45,5 +47,25 @@ impl TryFrom<u8> for DataBits {
                 format!("{value} data bits is not supported; use 5 to 8"),
             )),
         }
+    }
+}
+
+/// The number of bits, such as `8`.
+impl fmt::Display for DataBits {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        u8::from(*self).fmt(f)
+    }
+}
+
+/// Parses `"5"` to `"8"`.
+impl FromStr for DataBits {
+    type Err = io::Error;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        s.trim()
+            .parse::<u8>()
+            .ok()
+            .and_then(|bits| Self::try_from(bits).ok())
+            .ok_or_else(|| super::parse_error("data bits", s, "5, 6, 7 or 8"))
     }
 }

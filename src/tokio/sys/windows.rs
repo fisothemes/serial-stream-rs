@@ -14,7 +14,7 @@ use ::tokio::io::ReadBuf;
 use ::tokio::net::windows::named_pipe::NamedPipeClient;
 use std::future::poll_fn;
 use std::io;
-use std::os::windows::io::IntoRawHandle;
+use std::os::windows::io::{AsHandle, BorrowedHandle, IntoRawHandle};
 use std::sync::Arc;
 use std::task::{Context, Poll, ready};
 
@@ -108,6 +108,10 @@ impl InnerStream {
         ::tokio::task::spawn_blocking(move || sys::flush_hardware(&*pipe))
             .await
             .map_err(io::Error::other)?
+    }
+
+    pub(crate) fn as_handle(&self) -> BorrowedHandle<'_> {
+        self.pipe.as_handle()
     }
 
     pub(crate) fn purge(&self, what: Purge) -> io::Result<()> {

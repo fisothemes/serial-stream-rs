@@ -27,6 +27,8 @@ impl WriteHalf {
     }
 }
 
+crate::handle::impl_as_handle!(WriteHalf);
+
 impl AsyncWrite for WriteHalf {
     fn poll_write(
         self: Pin<&mut Self>,
