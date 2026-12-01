@@ -1,3 +1,8 @@
+[![Crates.io](https://img.shields.io/crates/v/serial-stream.svg)](https://crates.io/crates/serial-stream)
+[![Documentation](https://docs.rs/serial-stream/badge.svg)](https://docs.rs/serial-stream)
+[![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
+
 # Serial Stream
 
 A simple, ergonomic, idiomatic Rust serial port library. Serial ports behave like `std::net::TcpStream`: open, read, write, split into halves, and interrupt a blocked reader from another thread. Blocking and tokio streams share the same API.
