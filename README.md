@@ -11,6 +11,11 @@ A simple, ergonomic, idiomatic Rust serial port library. Serial ports behave lik
 serial-stream = "0.1.0-alpha.1"
 ```
 
+### Features
+
+- `tokio`: async streams in `serial_stream::tokio`.
+- `serde`: `Serialize`/`Deserialize` for `SerialConfig` and its setting types, so a config can be saved to and loaded from TOML, JSON or any other serde format. Only `port` is required when loading; timeouts and RS-485 delays are stored in milliseconds (`read_timeout_ms = 500`).
+
 ## Usage
 
 ### Finding Available Ports

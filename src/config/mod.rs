@@ -4,6 +4,8 @@ mod direction;
 mod flow_control;
 mod parity;
 mod port;
+#[cfg(feature = "serde")]
+mod serde_millis;
 mod stop_bits;
 
 #[cfg_attr(not(windows), allow(unused_imports))]
@@ -42,20 +44,65 @@ pub use stop_bits::StopBits;
 ///
 /// A port name on its own, or a `(name, BaudRate)` pair, converts into a
 /// config, so `SerialStream::open("COM3")` works directly.
+///
+/// With the `serde` feature, a config saves and loads with only `port`
+/// required. Timeouts and RS-485 delays are stored as whole milliseconds, and
+/// the RS-485 settings sit alongside the others:
+///
+/// ```toml
+/// port = "COM3"
+/// baud_rate = 115200
+/// data_bits = 8
+/// parity = "even"
+/// read_timeout_ms = 500
+/// ```
 #[derive(Debug, Clone)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[allow(private_bounds)]
 pub struct SerialConfig<P: AsRef<str>, D: Direction = FullDuplex> {
     port: Port<P>,
+    #[cfg_attr(feature = "serde", serde(default))]
     baud_rate: BaudRate,
+    #[cfg_attr(feature = "serde", serde(default))]
     data_bits: DataBits,
+    #[cfg_attr(feature = "serde", serde(default))]
     parity: Parity,
+    #[cfg_attr(feature = "serde", serde(default))]
     stop_bits: StopBits,
+    #[cfg_attr(feature = "serde", serde(default))]
     flow_control: FlowControl,
+    #[cfg_attr(feature = "serde", serde(default = "high"))]
     dtr: bool,
+    #[cfg_attr(feature = "serde", serde(default = "high"))]
     rts: bool,
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            rename = "read_timeout_ms",
+            with = "serde_millis::option"
+        )
+    )]
     read_timeout: Option<Duration>,
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            rename = "write_timeout_ms",
+            with = "serde_millis::option"
+        )
+    )]
     write_timeout: Option<Duration>,
+    #[cfg_attr(feature = "serde", serde(flatten))]
     mode: D,
+}
+
+/// DTR and RTS start high unless the config says otherwise, as in pyserial.
+#[cfg(feature = "serde")]
+fn high() -> bool {
+    true
 }
 
 #[allow(private_bounds)]

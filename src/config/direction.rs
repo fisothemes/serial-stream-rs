@@ -19,6 +19,7 @@ pub(crate) enum DirectionKind<'a> {
 /// Full-duplex mode, the default. Both directions work at once, so the stream
 /// can be split into a reader and a writer.
 #[derive(Debug, Clone, Copy, Default)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct FullDuplex;
 
 impl Direction for FullDuplex {
@@ -31,6 +32,7 @@ impl Direction for FullDuplex {
 /// example to switch an RS-485 transceiver between sending and receiving.
 /// The stream can't be split, so only one side of your code uses the bus.
 #[derive(Debug, Clone, Copy, Default)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct HalfDuplex;
 
 impl Direction for HalfDuplex {
@@ -47,8 +49,18 @@ impl Direction for HalfDuplex {
 /// value makes `open` and `try_into_auto` return
 /// [`ErrorKind::Unsupported`](std::io::ErrorKind::Unsupported).
 #[derive(Debug, Clone, Copy, Default)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(default))]
 pub struct AutoHalfDuplex {
+    #[cfg_attr(
+        feature = "serde",
+        serde(rename = "delay_before_send_ms", with = "super::serde_millis")
+    )]
     delay_before_send: Duration,
+    #[cfg_attr(
+        feature = "serde",
+        serde(rename = "delay_after_send_ms", with = "super::serde_millis")
+    )]
     delay_after_send: Duration,
     invert_rts: bool,
     terminate_bus: bool,

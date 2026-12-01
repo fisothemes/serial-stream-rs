@@ -4,6 +4,8 @@ use std::fmt;
 ///
 /// Generic over the string type, so a `Port<&'static str>` needs no allocation.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(transparent))]
 pub struct Port<T: AsRef<str>>(pub T);
 
 impl<T: AsRef<str>> Port<T> {

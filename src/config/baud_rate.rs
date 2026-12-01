@@ -3,6 +3,8 @@
 /// The constants cover the common rates. Use [`BaudRate::new`] or `From<u32>`
 /// for any other rate; whether the adapter accepts it is up to the driver.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(transparent))]
 pub struct BaudRate(u32);
 
 #[allow(missing_docs)] // Each constant is its own number.
