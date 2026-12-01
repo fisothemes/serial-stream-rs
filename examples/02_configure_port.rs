@@ -1,13 +1,16 @@
 //! Example 02: Configuring a Port.
 //! Run with: `cargo run --example 02_configure_port -- COM3 COM6`
 //!
-//! This example builds a `SerialConfig` with a non-default speed, framing and
-//! timeouts, then opens both ends of the pair with it.
+//! This example builds a `SerialConfig` with a non-default speed and framing,
+//! opens both ends of the pair with it, then sets timeouts on the streams.
 //!
 //! ## Note
 //!
 //! Both ends must use the same baud rate, data bits, parity and stop bits.
 //! A mismatch doesn't fail; the receiver just gets garbage.
+//!
+//! Timeouts aren't part of the config. They belong to each stream, as with
+//! `TcpStream`, and a new stream has none.
 //!
 //! ## PREREQUISITE
 //!
@@ -32,8 +35,6 @@ fn main() -> Result<()> {
             .with_parity(Parity::Even)
             .with_stop_bits(StopBits::One)
             .with_flow_control(FlowControl::None)
-            .with_read_timeout(Duration::from_secs(2))
-            .with_write_timeout(Duration::from_secs(2))
     };
 
     let config_a = settings(port_a);
@@ -48,8 +49,9 @@ fn main() -> Result<()> {
     let mut sender = SerialStream::open(config_a)?;
     let mut receiver = SerialStream::open(settings(port_b))?;
 
-    // 3. Timeouts can also change after opening.
-    receiver.set_read_timeout(Duration::from_millis(500))?;
+    // 3. Set timeouts on the streams, so a missing cable doesn't hang the example.
+    sender.set_write_timeout(Duration::from_secs(2))?;
+    receiver.set_read_timeout(Duration::from_secs(2))?;
     println!("Receiver read timeout: {:?}", receiver.read_timeout()?);
 
     // 4. Send and receive at the new speed.

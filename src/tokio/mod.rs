@@ -2,7 +2,8 @@
 //!
 //! The API mirrors [`blocking`](crate::blocking), with two differences:
 //!
-//! - There are no read or write timeouts. Wrap calls in `tokio::time::timeout`.
+//! - There are no read or write timeouts, as with tokio's `TcpStream`. Wrap
+//!   calls in `tokio::time::timeout`.
 //! - To stop a pending read, drop its future (for example with `tokio::select!`).
 //!   `purge` only discards buffered data.
 //! - There are no `bytes_to_read`/`bytes_to_write`. The stream reads ahead into

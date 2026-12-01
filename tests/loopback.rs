@@ -1,7 +1,7 @@
 mod common;
 
 use serial_stream::blocking::{Read, SerialStream, Write};
-use serial_stream::{ErrorKind, Port, Purge, SerialConfig};
+use serial_stream::{ErrorKind, Port, Purge};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -18,9 +18,8 @@ fn lists_test_ports() {
 fn round_trip() {
     let (_lock, (a, b)) = require_ports!();
     let mut tx = SerialStream::open(a.as_str()).unwrap();
-    let mut rx =
-        SerialStream::open(SerialConfig::new(b.as_str()).with_read_timeout(Duration::from_secs(2)))
-            .unwrap();
+    let mut rx = SerialStream::open(b.as_str()).unwrap();
+    rx.set_read_timeout(Duration::from_secs(2)).unwrap();
 
     tx.write_all(b"hello").unwrap();
     let mut buf = [0; 5];
@@ -38,6 +37,14 @@ fn read_timeout_expires() {
     let err = rx.read(&mut [0; 1]).unwrap_err();
     assert_eq!(err.kind(), ErrorKind::TimedOut);
     assert!(start.elapsed() >= Duration::from_millis(90));
+}
+
+#[test]
+fn new_stream_has_no_timeouts() {
+    let (_lock, (a, _b)) = require_ports!();
+    let stream = SerialStream::open(a.as_str()).unwrap();
+    assert_eq!(stream.read_timeout().unwrap(), None);
+    assert_eq!(stream.write_timeout().unwrap(), None);
 }
 
 #[test]

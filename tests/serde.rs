@@ -14,7 +14,6 @@ fn full() -> SerialConfig<String> {
         .with_stop_bits(StopBits::Two)
         .with_flow_control(FlowControl::Software)
         .with_dtr(false)
-        .with_read_timeout(Duration::from_millis(500))
 }
 
 fn assert_same(a: &impl std::fmt::Debug, b: &impl std::fmt::Debug) {
@@ -26,10 +25,9 @@ fn assert_same(a: &impl std::fmt::Debug, b: &impl std::fmt::Debug) {
 fn full_duplex_toml_round_trip() {
     let config = full();
     let text = toml::to_string(&config).unwrap();
-    assert!(text.contains("read_timeout_ms = 500"), "{text}");
     assert!(text.contains("data_bits = 7"), "{text}");
     assert!(text.contains("parity = \"even\""), "{text}");
-    assert!(!text.contains("write_timeout"), "None is left out: {text}");
+    assert!(!text.contains("timeout"), "timeouts aren't config: {text}");
 
     let back: SerialConfig<String, FullDuplex> = toml::from_str(&text).unwrap();
     assert_same(&config, &back);

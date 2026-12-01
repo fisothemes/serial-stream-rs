@@ -32,7 +32,11 @@ pub use stop_bits::StopBits;
 /// Settings for opening a serial port.
 ///
 /// The defaults match pyserial: 9600 baud, 8 data bits, no parity, 1 stop
-/// bit, no flow control, DTR and RTS high, and no timeouts.
+/// bit, no flow control, and DTR and RTS high.
+///
+/// The config holds only the line settings both ends must agree on. Timeouts
+/// belong to the stream, as with `TcpStream`: blocking streams have
+/// `set_read_timeout`, and async streams use `tokio::time::timeout`.
 ///
 /// `D` picks the direction mode the port opens in: [`FullDuplex`] (the
 /// default), [`HalfDuplex`] or [`AutoHalfDuplex`]. The `into_*` methods move
@@ -41,12 +45,10 @@ pub use stop_bits::StopBits;
 ///
 /// ```
 /// use serial_stream::{BaudRate, Parity, SerialConfig};
-/// use std::time::Duration;
 ///
 /// let config = SerialConfig::new("COM3")
 ///     .with_baud_rate(BaudRate::B115200)
-///     .with_parity(Parity::Even)
-///     .with_read_timeout(Duration::from_millis(500));
+///     .with_parity(Parity::Even);
 ///
 /// assert_eq!(config.baud_rate(), BaudRate::B115200);
 /// ```
@@ -55,15 +57,14 @@ pub use stop_bits::StopBits;
 /// config, so `SerialStream::open("COM3")` works directly.
 ///
 /// With the `serde` feature, a config saves and loads with only `port`
-/// required. Timeouts and RS-485 delays are stored as whole milliseconds, and
-/// the RS-485 settings sit alongside the others:
+/// required. The RS-485 settings sit alongside the others, with delays stored
+/// as whole milliseconds:
 ///
 /// ```toml
 /// port = "COM3"
 /// baud_rate = 115200
 /// data_bits = 8
 /// parity = "even"
-/// read_timeout_ms = 500
 /// ```
 #[derive(Debug, Clone)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
@@ -84,26 +85,6 @@ pub struct SerialConfig<P: AsRef<str>, D: Direction = FullDuplex> {
     dtr: bool,
     #[cfg_attr(feature = "serde", serde(default = "high"))]
     rts: bool,
-    #[cfg_attr(
-        feature = "serde",
-        serde(
-            default,
-            skip_serializing_if = "Option::is_none",
-            rename = "read_timeout_ms",
-            with = "serde_millis::option"
-        )
-    )]
-    read_timeout: Option<Duration>,
-    #[cfg_attr(
-        feature = "serde",
-        serde(
-            default,
-            skip_serializing_if = "Option::is_none",
-            rename = "write_timeout_ms",
-            with = "serde_millis::option"
-        )
-    )]
-    write_timeout: Option<Duration>,
     #[cfg_attr(feature = "serde", serde(flatten))]
     mode: D,
 }
@@ -166,26 +147,6 @@ impl<P: AsRef<str>, D: Direction> SerialConfig<P, D> {
         self
     }
 
-    /// Sets how long a blocking read waits for the first byte. `None` (the
-    /// default) waits forever. A zero duration is rejected when the port opens.
-    ///
-    /// Async streams ignore this; use `tokio::time::timeout`.
-    #[must_use]
-    pub fn with_read_timeout(mut self, timeout: impl Into<Option<Duration>>) -> Self {
-        self.read_timeout = timeout.into();
-        self
-    }
-
-    /// Sets how long a blocking write may take. `None` (the default) waits
-    /// forever. A zero duration is rejected when the port opens.
-    ///
-    /// Async streams ignore this.
-    #[must_use]
-    pub fn with_write_timeout(mut self, timeout: impl Into<Option<Duration>>) -> Self {
-        self.write_timeout = timeout.into();
-        self
-    }
-
     /// The port name.
     pub fn port(&self) -> &Port<P> {
         &self.port
@@ -226,16 +187,6 @@ impl<P: AsRef<str>, D: Direction> SerialConfig<P, D> {
         self.rts
     }
 
-    /// The blocking read timeout.
-    pub fn read_timeout(&self) -> Option<Duration> {
-        self.read_timeout
-    }
-
-    /// The blocking write timeout.
-    pub fn write_timeout(&self) -> Option<Duration> {
-        self.write_timeout
-    }
-
     /// The direction mode and, for [`AutoHalfDuplex`], its RS-485 settings.
     pub fn mode(&self) -> &D {
         &self.mode
@@ -254,8 +205,6 @@ impl<P: AsRef<str>> SerialConfig<P, FullDuplex> {
             flow_control: FlowControl::default(),
             dtr: true,
             rts: true,
-            read_timeout: None,
-            write_timeout: None,
             mode: FullDuplex,
         }
     }
@@ -272,8 +221,6 @@ impl<P: AsRef<str>> SerialConfig<P, FullDuplex> {
             flow_control: self.flow_control,
             dtr: self.dtr,
             rts: self.rts,
-            read_timeout: self.read_timeout,
-            write_timeout: self.write_timeout,
             mode: HalfDuplex,
         }
     }
@@ -304,8 +251,6 @@ impl<P: AsRef<str>> SerialConfig<P, HalfDuplex> {
             flow_control: self.flow_control,
             dtr: self.dtr,
             rts: self.rts,
-            read_timeout: self.read_timeout,
-            write_timeout: self.write_timeout,
             mode: FullDuplex,
         }
     }
@@ -322,8 +267,6 @@ impl<P: AsRef<str>> SerialConfig<P, HalfDuplex> {
             flow_control: self.flow_control,
             dtr: self.dtr,
             rts: self.rts,
-            read_timeout: self.read_timeout,
-            write_timeout: self.write_timeout,
             mode: AutoHalfDuplex::default(),
         }
     }
@@ -342,8 +285,6 @@ impl<P: AsRef<str>> SerialConfig<P, AutoHalfDuplex> {
             flow_control: self.flow_control,
             dtr: self.dtr,
             rts: self.rts,
-            read_timeout: self.read_timeout,
-            write_timeout: self.write_timeout,
             mode: FullDuplex,
         }
     }
@@ -360,8 +301,6 @@ impl<P: AsRef<str>> SerialConfig<P, AutoHalfDuplex> {
             flow_control: self.flow_control,
             dtr: self.dtr,
             rts: self.rts,
-            read_timeout: self.read_timeout,
-            write_timeout: self.write_timeout,
             mode: HalfDuplex,
         }
     }

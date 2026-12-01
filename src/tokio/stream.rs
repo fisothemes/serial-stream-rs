@@ -26,7 +26,6 @@ impl<D: Direction> SerialStream<D> {
     /// Opens and configures a port.
     ///
     /// Takes a [`SerialConfig`], a port name, or a `(name, BaudRate)` pair.
-    /// The config's read and write timeouts are ignored; use `tokio::time::timeout`.
     ///
     /// # Panics
     ///

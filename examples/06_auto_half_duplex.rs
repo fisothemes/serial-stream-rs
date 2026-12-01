@@ -45,9 +45,8 @@ fn main() -> Result<()> {
 
     // 3. Write as normal; the driver raises and drops RTS around the data.
     //    `auto.set_rts(..)` doesn't exist in this mode.
-    let mut listener = SerialStream::open(
-        SerialConfig::new(port_b.as_str()).with_read_timeout(Duration::from_secs(2)),
-    )?;
+    let mut listener = SerialStream::open(port_b.as_str())?;
+    listener.set_read_timeout(Duration::from_secs(2))?;
     auto.write_all(b"POLL 1\n")?;
     let mut buf = [0; 7];
     listener.read_exact(&mut buf)?;

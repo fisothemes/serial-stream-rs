@@ -19,7 +19,7 @@ serial-stream = "0.1.0-alpha.1"
 ### Features
 
 - `tokio`: async streams in `serial_stream::tokio`.
-- `serde`: `Serialize`/`Deserialize` for `SerialConfig` and its setting types, so a config can be saved to and loaded from TOML, JSON or any other serde format. Only `port` is required when loading; timeouts and RS-485 delays are stored in milliseconds (`read_timeout_ms = 500`).
+- `serde`: `Serialize`/`Deserialize` for `SerialConfig` and its setting types, so a config can be saved to and loaded from TOML, JSON or any other serde format. Only `port` is required when loading; RS-485 delays are stored in milliseconds (`delay_before_send_ms = 2`).
 
 ## Usage
 
@@ -105,10 +105,12 @@ fn main() -> Result<()> {
         .with_baud_rate(BaudRate::B115200)
         .with_parity(Parity::Even)
         .with_flow_control(FlowControl::Hardware)
-        .with_dtr(true)
-        .with_read_timeout(Duration::from_millis(500));
+        .with_dtr(true);
 
     let mut stream = SerialStream::open(config)?;
+
+    // Timeouts belong to the stream, as with `TcpStream`. A new stream has none.
+    stream.set_read_timeout(Duration::from_millis(500))?;
 
     // ... use stream here
 
@@ -239,7 +241,7 @@ async fn main() -> Result<()> {
 }
 ```
 
-Async streams have no read or write timeouts; wrap calls in `tokio::time::timeout`. To stop a pending read, drop its future. `purge` only discards buffered data.
+Like tokio's `TcpStream`, async streams have no read or write timeouts; wrap calls in `tokio::time::timeout`. To stop a pending read, drop its future. `purge` only discards buffered data.
 
 On Windows, a dropped async stream closes its port a moment later, once the runtime has processed the cancelled read. Reopening the same port straight away can fail with `ErrorKind::PermissionDenied`, so retry after a short sleep.
 

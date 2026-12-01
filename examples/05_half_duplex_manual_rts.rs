@@ -33,9 +33,8 @@ fn main() -> Result<()> {
         .with_rts(false)
         .into_half_duplex();
     let mut bus = SerialStream::open(config)?;
-    let mut listener = SerialStream::open(
-        SerialConfig::new(port_b.as_str()).with_read_timeout(Duration::from_secs(2)),
-    )?;
+    let mut listener = SerialStream::open(port_b.as_str())?;
+    listener.set_read_timeout(Duration::from_secs(2))?;
 
     for request in [&b"READ TEMP\n"[..], b"READ PRESSURE\n"] {
         // 2. Raise RTS to take the bus, send, and wait for the driver to finish.

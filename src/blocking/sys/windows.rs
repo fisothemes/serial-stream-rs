@@ -39,13 +39,11 @@ impl InnerStream {
     pub(crate) fn open<P: AsRef<str>, D: Direction>(
         config: &SerialConfig<P, D>,
     ) -> io::Result<Self> {
+        // Like `TcpStream`, a new stream has no timeouts.
         let timeouts = Timeouts {
-            read: config.read_timeout(),
-            write: config.write_timeout(),
+            read: None,
+            write: None,
         };
-        sys::check_timeout(timeouts.read)?;
-        sys::check_timeout(timeouts.write)?;
-
         let handle = sys::open(config, sys::comm_timeouts(timeouts.read, timeouts.write))?;
         Ok(Self {
             shared: Arc::new(Shared {

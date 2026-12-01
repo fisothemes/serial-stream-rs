@@ -61,14 +61,15 @@ impl<D: Direction> SerialStream<D> {
         self.inner.purge(what)
     }
 
-    /// Sets how long a read waits for the first byte. `None` waits forever.
+    /// Sets how long a read waits for the first byte. `None`, the default,
+    /// waits forever.
     /// A zero duration is rejected. A read that times out returns
     /// [`ErrorKind::TimedOut`](io::ErrorKind::TimedOut).
     pub fn set_read_timeout(&self, timeout: impl Into<Option<Duration>>) -> io::Result<()> {
         self.inner.set_read_timeout(timeout.into())
     }
 
-    /// Sets how long a write may take. `None` waits forever. A zero duration
+    /// Sets how long a write may take. `None`, the default, waits forever. A zero duration
     /// is rejected.
     pub fn set_write_timeout(&self, timeout: impl Into<Option<Duration>>) -> io::Result<()> {
         self.inner.set_write_timeout(timeout.into())
