@@ -6,6 +6,23 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.1.0-alpha.2]
+
+### Removed
+
+- **Breaking:** read and write timeouts are no longer part of `SerialConfig`
+  (`with_read_timeout`, `with_write_timeout`, `read_timeout()`,
+  `write_timeout()`, and the `read_timeout_ms`/`write_timeout_ms` serde
+  fields). They were ignored by async streams. Timeouts now work as they do
+  for `TcpStream`: blocking streams start with none and have
+  `set_read_timeout`/`set_write_timeout`, and async streams use
+  `tokio::time::timeout`.
+
+### Fixed
+
+- The README's license badge pointed at a relative path, which docs.rs can't
+  resolve. It now links to the LICENSE file on GitHub.
+
 ## [0.1.0-alpha.1]
 
 First release. Windows only: on other platforms `open` returns
@@ -31,5 +48,6 @@ First release. Windows only: on other platforms `open` returns
 - `serde` feature: `Serialize`/`Deserialize` for `SerialConfig` and its setting
   types, with durations stored as milliseconds.
 
-[Unreleased]: https://github.com/fisothemes/serial-stream-rs/compare/v0.1.0-alpha.1...HEAD
+[Unreleased]: https://github.com/fisothemes/serial-stream-rs/compare/v0.1.0-alpha.2...HEAD
+[0.1.0-alpha.2]: https://github.com/fisothemes/serial-stream-rs/compare/v0.1.0-alpha.1...v0.1.0-alpha.2
 [0.1.0-alpha.1]: https://github.com/fisothemes/serial-stream-rs/releases/tag/v0.1.0-alpha.1

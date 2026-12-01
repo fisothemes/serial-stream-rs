@@ -1,6 +1,6 @@
 [![Crates.io](https://img.shields.io/crates/v/serial-stream.svg)](https://crates.io/crates/serial-stream)
 [![Documentation](https://docs.rs/serial-stream/badge.svg)](https://docs.rs/serial-stream)
-[![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![License](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/fisothemes/serial-stream-rs/blob/master/LICENSE)
 
 
 # Serial Stream
@@ -13,7 +13,7 @@ A simple, ergonomic, idiomatic Rust serial port library. Serial ports behave lik
 
 ```toml
 [dependencies]
-serial-stream = "0.1.0-alpha.1"
+serial-stream = "0.1.0-alpha.2"
 ```
 
 ### Features
@@ -219,7 +219,7 @@ Enable the `tokio` feature to get `serial_stream::tokio`, which mirrors the bloc
 
 ```toml
 [dependencies]
-serial-stream = { version = "0.1.0-alpha.1", features = ["tokio"] }
+serial-stream = { version = "0.1.0-alpha.2", features = ["tokio"] }
 ```
 
 ```rust,ignore
