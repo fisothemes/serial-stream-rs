@@ -16,6 +16,7 @@ impl WriteHalf {
         Self { inner }
     }
 
+    /// Discards buffered data in that direction.
     pub fn purge(&self, what: Purge) -> io::Result<()> {
         self.inner.purge(what)
     }

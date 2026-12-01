@@ -1,14 +1,23 @@
 # Serial Stream
 
-A simple, ergonomic rust idiomatic cross-platform serial port library. This crate introduces standardised data streaming behaviour for serial coms similar to that of `std::net::TcpStream`.
+A simple, ergonomic, idiomatic Rust serial port library. Serial ports behave like `std::net::TcpStream`: open, read, write, split into halves, and interrupt a blocked reader from another thread. Blocking and tokio streams share the same API.
+
+> **Alpha:** Windows only for now. On Linux, `open` returns `ErrorKind::Unsupported` until the backend lands. APIs may change between alpha releases.
+
+## Installation
+
+```toml
+[dependencies]
+serial-stream = "0.1.0-alpha.1"
+```
 
 ## Usage
 
 ### Finding Available Ports
 
-You can easily query the operating system for available serial ports. To the query returns a lazy iterator.
+You can query the operating system for available serial ports. The query returns an iterator.
 
-```rust
+```rust,no_run
 use serial_stream::{Port, Result, blocking::SerialStream};
 
 fn main() -> Result<()> {
@@ -27,7 +36,7 @@ fn main() -> Result<()> {
 
 It's easy to open a serial port, then send and receive data.
 
-```rust
+```rust,no_run
 use serial_stream::{Result, blocking::{Read, Write, SerialStream}};
 
 fn main() -> Result<()> {
@@ -46,9 +55,9 @@ fn main() -> Result<()> {
 
 ### Reading Lines and Splitting Streams
 
-For complex applications, you can simply split a `FullDuplex` stream into independent read and write halves. You can then intergrate these with standard library tools like `BufReader` or `Send` them to another thread.
+For complex applications, you can simply split a `FullDuplex` stream into independent read and write halves. You can then integrate these with standard library tools like `BufReader` or `Send` them to another thread.
 
-```rust
+```rust,no_run
 use serial_stream::{Result, BaudRate, blocking::SerialStream};
 use std::io::{BufRead, BufReader, Write};
 
@@ -74,7 +83,7 @@ fn main() -> Result<()> {
 
 If you need specific settings like hardware flow control, parity, or data terminal readiness, you can use the `SerialConfig` struct to build your configuration and pass it into the `SerialStream::open` method. The default configuration is the same as the python [`serial`](https://pyserial.readthedocs.io/en/latest/pyserial_api.html) library's.
 
-```rust
+```rust,no_run
 use serial_stream::{
     BaudRate, FlowControl, Parity, Result, SerialConfig, 
     blocking::SerialStream
@@ -101,9 +110,9 @@ fn main() -> Result<()> {
 
 `serial-stream` uses generic marker types to enforce hardware safety. `FullDuplex` ports allow splitting across threads, while half-duplex configurations strictly enforce turn-taking on the bus.
 
-You can operate in **Manual Half-Duplex** (where you manually toggle the **RTS** pin) or **Automatic Half-Duplex** (where the OS kernel handles the toggling for **RS-485**). The typestate pattern allows you to transition between them at any point closing the port.
+You can operate in **Manual Half-Duplex** (where you manually toggle the **RTS** pin) or **Automatic Half-Duplex** (where the driver handles the toggling for **RS-485**). The typestate pattern lets you switch between them at any point without closing the port.
 
-```rust
+```rust,no_run
 use serial_stream::{
     BaudRate, Result, SerialConfig,
     blocking::{Read, SerialStream, Write},
@@ -111,7 +120,7 @@ use serial_stream::{
 
 fn main() -> Result<()> {
     // Open the port in Manual Half-Duplex mode
-    let config = SerialConfig::new("/dev/ttyUSB0")
+    let config = SerialConfig::new("COM3")
         .with_baud_rate(BaudRate::B38400)
         .into_half_duplex(); // Manual mode
 
@@ -123,20 +132,21 @@ fn main() -> Result<()> {
     // Manually wake up a sleeping sensor by holding RTS high.
     bus.set_rts(true)?;
     bus.write_all(b"WAKEUP_PULSE\n")?;
-    bus.flush_hardware()?; // Blocks until the last bit physically leaves the UART.
+    bus.flush_hardware()?; // Blocks until the driver has sent everything.
     bus.set_rts(false)?;
 
-    // Now that the sensor is awake, hand control over to the OS kernel.
+    // Now that the sensor is awake, hand RTS control over to the driver.
     // The port is not dropped; it moved into `AutoHalfDuplex`.
     let mut auto_bus = bus.try_into_auto()?;
 
-    // (If you wanted to configure RS-485 specific delays, you can do so in the config beforehand)
-    // let auto_config = SerialConfig::new("/dev/ttyUSB0")
+    // (On Linux you'll be able to set RS-485 delays in the config beforehand.
+    // Windows only supports the defaults.)
+    // let auto_config = SerialConfig::new("COM3")
     //     .into_half_duplex().into_auto()
     //     .with_delay_before_send(std::time::Duration::from_millis(5));
 
     // `.set_rts()` is now impossible to call on `auto_bus`.
-    // The Rust compiler protects you from racing the OS kernel!
+    // The Rust compiler protects you from racing the driver!
 
     auto_bus.write_all(b"POLL_DATA\n")?;
 
@@ -153,14 +163,14 @@ Under normal circumstances the port should automatically close when streams are 
 
 To handle graceful shutdowns in that situation, there is a `.purge()` API. This mirrors the ergonomics of `TcpStream::shutdown()`, which will safely interrupt blocking OS operations from another thread.
 
-```rust
+```rust,no_run
 use serial_stream::{
     Purge, Result,
     blocking::{BufRead, BufReader, SerialStream, Write},
 };
 
 fn main() -> Result<()> {
-    let stream = SerialStream::open("COM1")?;
+    let stream = SerialStream::open("COM3")?;
 
     let (reader, mut writer) = stream.try_split()?;
 
@@ -195,7 +205,12 @@ fn main() -> Result<()> {
 
 Enable the `tokio` feature to get `serial_stream::tokio`, which mirrors the blocking API with `AsyncRead`/`AsyncWrite` streams.
 
-```rust
+```toml
+[dependencies]
+serial-stream = { version = "0.1.0-alpha.1", features = ["tokio"] }
+```
+
+```rust,ignore
 use serial_stream::{Result, tokio::{AsyncReadExt, AsyncWriteExt, SerialStream}};
 use std::time::Duration;
 
@@ -242,7 +257,11 @@ cargo test --features tokio
 
 Without the variable the loopback tests skip themselves.
 
-## Status
+## Examples
 
-> [!WARNING]
-> This project is currently under active development. APIs are subject to change.
+The [`examples`](https://github.com/fisothemes/serial-stream-rs/tree/master/examples) folder has a runnable program for each feature. Most need two ports wired to each other: two USB adapters with a null-modem cable, or a com0com virtual pair. Pass the port names as arguments:
+
+```powershell
+cargo run --example 04_purge_interrupt -- COM3 COM6
+cargo run --example 11_tokio_split --features tokio -- COM3 COM6
+```

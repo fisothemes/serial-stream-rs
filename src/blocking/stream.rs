@@ -5,11 +5,24 @@ use std::io::{self, Read, Write};
 use std::marker::PhantomData;
 use std::time::Duration;
 
-/// A blocking serial port.
+/// A blocking serial port, used like a `std::net::TcpStream`.
 ///
 /// `D` is the direction typestate: [`FullDuplex`] streams can be split,
 /// [`HalfDuplex`] streams expose manual RTS control, and [`AutoHalfDuplex`]
 /// streams leave RTS to the driver.
+///
+/// ```no_run
+/// use serial_stream::blocking::{Read, SerialStream, Write};
+///
+/// let mut stream = SerialStream::open("COM3")?;
+/// stream.set_read_timeout(std::time::Duration::from_secs(1))?;
+///
+/// stream.write_all(b"ping")?;
+/// let mut buf = [0; 64];
+/// let n = stream.read(&mut buf)?;
+/// println!("{:?}", &buf[..n]);
+/// # Ok::<(), std::io::Error>(())
+/// ```
 #[allow(private_bounds)]
 #[derive(Debug)]
 pub struct SerialStream<D: Direction = FullDuplex> {
@@ -19,6 +32,23 @@ pub struct SerialStream<D: Direction = FullDuplex> {
 
 #[allow(private_bounds)]
 impl<D: Direction> SerialStream<D> {
+    /// Opens and configures a port.
+    ///
+    /// Takes a [`SerialConfig`], a port name, or a `(name, BaudRate)` pair.
+    /// Fails with [`ErrorKind::PermissionDenied`](io::ErrorKind::PermissionDenied)
+    /// if another program has the port open.
+    ///
+    /// The stream opens in the config's direction mode:
+    ///
+    /// ```no_run
+    /// use serial_stream::SerialConfig;
+    /// use serial_stream::blocking::{SerialStream, Write};
+    ///
+    /// let config = SerialConfig::new("COM3").into_half_duplex().into_auto();
+    /// let mut bus = SerialStream::open(config)?; // SerialStream<AutoHalfDuplex>
+    /// bus.write_all(b"POLL")?;
+    /// # Ok::<(), std::io::Error>(())
+    /// ```
     pub fn open<P: AsRef<str>>(config: impl Into<SerialConfig<P, D>>) -> io::Result<Self> {
         Ok(Self::from_inner(InnerStream::open(&config.into())?))
     }
@@ -31,18 +61,25 @@ impl<D: Direction> SerialStream<D> {
         self.inner.purge(what)
     }
 
+    /// Sets how long a read waits for the first byte. `None` waits forever.
+    /// A zero duration is rejected. A read that times out returns
+    /// [`ErrorKind::TimedOut`](io::ErrorKind::TimedOut).
     pub fn set_read_timeout(&self, timeout: impl Into<Option<Duration>>) -> io::Result<()> {
         self.inner.set_read_timeout(timeout.into())
     }
 
+    /// Sets how long a write may take. `None` waits forever. A zero duration
+    /// is rejected.
     pub fn set_write_timeout(&self, timeout: impl Into<Option<Duration>>) -> io::Result<()> {
         self.inner.set_write_timeout(timeout.into())
     }
 
+    /// The current read timeout.
     pub fn read_timeout(&self) -> io::Result<Option<Duration>> {
         Ok(self.inner.read_timeout())
     }
 
+    /// The current write timeout.
     pub fn write_timeout(&self) -> io::Result<Option<Duration>> {
         Ok(self.inner.write_timeout())
     }
@@ -86,6 +123,9 @@ impl<D: Direction> Write for SerialStream<D> {
 }
 
 impl SerialStream {
+    /// Lists the serial ports the OS currently knows about.
+    ///
+    /// The element type is up to you: `Port<String>` is the usual choice.
     pub fn available_ports<P: AsRef<str> + From<String>>()
     -> io::Result<impl Iterator<Item = Port<P>>> {
         let ports = crate::sys::available_ports()?;
@@ -110,6 +150,8 @@ impl SerialStream<HalfDuplex> {
         Ok(self.into_direction())
     }
 
+    /// Sets the RTS line. Call [`flush_hardware`](SerialStream::flush_hardware)
+    /// first if RTS must not change until your data has been sent.
     pub fn set_rts(&mut self, level: bool) -> io::Result<()> {
         self.inner.set_rts(level)
     }

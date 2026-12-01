@@ -14,14 +14,19 @@ impl WriteHalf {
         Self { inner }
     }
 
+    /// Discards buffered data in that direction and aborts pending operations.
+    /// See [`SerialStream::purge`](super::SerialStream::purge).
     pub fn purge(&self, what: Purge) -> io::Result<()> {
         self.inner.purge(what)
     }
 
+    /// Sets the write timeout. See
+    /// [`SerialStream::set_write_timeout`](super::SerialStream::set_write_timeout).
     pub fn set_write_timeout(&self, timeout: impl Into<Option<Duration>>) -> io::Result<()> {
         self.inner.set_write_timeout(timeout.into())
     }
 
+    /// The current write timeout.
     pub fn write_timeout(&self) -> io::Result<Option<Duration>> {
         Ok(self.inner.write_timeout())
     }

@@ -1,5 +1,11 @@
+/// Line speed in bits per second.
+///
+/// The constants cover the common rates. Use [`BaudRate::new`] or `From<u32>`
+/// for any other rate; whether the adapter accepts it is up to the driver.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct BaudRate(u32);
+
+#[allow(missing_docs)] // Each constant is its own number.
 impl BaudRate {
     pub const B110: BaudRate = BaudRate(110);
     pub const B300: BaudRate = BaudRate(300);
@@ -9,19 +15,24 @@ impl BaudRate {
     pub const B4800: BaudRate = BaudRate(4800);
     pub const B9600: BaudRate = BaudRate(9600);
     pub const B19200: BaudRate = BaudRate(19200);
+    /// The MIDI rate.
     pub const B31250: BaudRate = BaudRate(31250);
     pub const B38400: BaudRate = BaudRate(38400);
     pub const B57600: BaudRate = BaudRate(57600);
     pub const B115200: BaudRate = BaudRate(115200);
-    pub const B250000: BaudRate = BaudRate(250000);
     pub const B230400: BaudRate = BaudRate(230400);
+    pub const B250000: BaudRate = BaudRate(250000);
     pub const B460800: BaudRate = BaudRate(460800);
     pub const B921600: BaudRate = BaudRate(921600);
+}
 
+impl BaudRate {
+    /// A custom rate.
     pub fn new(baud_rate: u32) -> Self {
         Self(baud_rate)
     }
 
+    /// The rate in bits per second.
     pub fn as_u32(self) -> u32 {
         self.0
     }
@@ -39,6 +50,7 @@ impl From<BaudRate> for u32 {
     }
 }
 
+/// 9600, as in pyserial.
 impl Default for BaudRate {
     fn default() -> Self {
         Self::B9600

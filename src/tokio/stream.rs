@@ -23,8 +23,9 @@ pub struct SerialStream<D: Direction = FullDuplex> {
 
 #[allow(private_bounds)]
 impl<D: Direction> SerialStream<D> {
-    /// Opens the port.
+    /// Opens and configures a port.
     ///
+    /// Takes a [`SerialConfig`], a port name, or a `(name, BaudRate)` pair.
     /// The config's read and write timeouts are ignored; use `tokio::time::timeout`.
     ///
     /// # Panics
@@ -89,6 +90,9 @@ impl<D: Direction> AsyncWrite for SerialStream<D> {
 }
 
 impl SerialStream {
+    /// Lists the serial ports the OS currently knows about.
+    ///
+    /// The element type is up to you: `Port<String>` is the usual choice.
     pub fn available_ports<P: AsRef<str> + From<String>>()
     -> io::Result<impl Iterator<Item = Port<P>>> {
         let ports = crate::sys::available_ports()?;

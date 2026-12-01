@@ -16,6 +16,8 @@ pub(crate) enum DirectionKind<'a> {
     AutoHalf(&'a AutoHalfDuplex),
 }
 
+/// Full-duplex mode, the default. Both directions work at once, so the stream
+/// can be split into a reader and a writer.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct FullDuplex;
 
@@ -25,6 +27,9 @@ impl Direction for FullDuplex {
     }
 }
 
+/// Manual half-duplex mode. You drive RTS yourself with `set_rts`, for
+/// example to switch an RS-485 transceiver between sending and receiving.
+/// The stream can't be split, so only one side of your code uses the bus.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct HalfDuplex;
 
@@ -34,7 +39,13 @@ impl Direction for HalfDuplex {
     }
 }
 
-/// Automatic half-duplex mode. The OS kernel automatically toggles the RTS pin.
+/// Automatic half-duplex mode (RS-485). The driver raises RTS while it sends
+/// and lowers it afterwards.
+///
+/// The settings below map to the Linux RS-485 options. Windows only supports
+/// the defaults (no delays, RTS not inverted, no bus termination); any other
+/// value makes `open` and `try_into_auto` return
+/// [`ErrorKind::Unsupported`](std::io::ErrorKind::Unsupported).
 #[derive(Debug, Clone, Copy, Default)]
 pub struct AutoHalfDuplex {
     delay_before_send: Duration,
@@ -44,6 +55,8 @@ pub struct AutoHalfDuplex {
 }
 
 impl AutoHalfDuplex {
+    /// Sets every option at once. [`Default`] gives no delays, normal RTS and
+    /// no bus termination.
     pub fn new(
         delay_before_send: Duration,
         delay_after_send: Duration,
@@ -58,37 +71,46 @@ impl AutoHalfDuplex {
         }
     }
 
+    /// Time between raising RTS and sending the first bit.
     pub fn with_delay_before_send(mut self, value: Duration) -> Self {
         self.delay_before_send = value;
         self
     }
 
+    /// Time between the last bit and lowering RTS.
     pub fn with_delay_after_send(mut self, value: Duration) -> Self {
         self.delay_after_send = value;
         self
     }
 
+    /// Drives RTS low while sending instead of high.
     pub fn with_invert_rts(mut self, value: bool) -> Self {
         self.invert_rts = value;
         self
     }
+
+    /// Switches on the adapter's bus termination resistor, if it has one.
     pub fn with_terminate_bus(mut self, value: bool) -> Self {
         self.terminate_bus = value;
         self
     }
 
+    /// Time between raising RTS and sending the first bit.
     pub fn delay_before_send(&self) -> Duration {
         self.delay_before_send
     }
 
+    /// Time between the last bit and lowering RTS.
     pub fn delay_after_send(&self) -> Duration {
         self.delay_after_send
     }
 
+    /// Whether RTS is driven low while sending.
     pub fn invert_rts(&self) -> bool {
         self.invert_rts
     }
 
+    /// Whether bus termination is switched on.
     pub fn terminate_bus(&self) -> bool {
         self.terminate_bus
     }

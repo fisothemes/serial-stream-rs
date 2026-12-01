@@ -1,10 +1,21 @@
 [package]
 name = "serial-stream"
-version = "0.1.0"
+version = "0.1.0-alpha.1"
 edition = "2024"
+rust-version = "1.85"
 license = "MIT"
 authors = ["Goodwill Mzumala <fisothemes@egmail.com>"]
 repository = "https://github.com/fisothemes/serial-stream-rs"
+description = "Serial ports that behave like std::net::TcpStream, with blocking and tokio streams, split halves, purge-to-interrupt and typestate RS-485 modes."
+readme = "README.md"
+keywords = ["serial", "serialport", "uart", "rs485", "tokio"]
+categories = ["hardware-support", "asynchronous", "os::windows-apis"]
+include = ["/src", "/examples", "/tests", "/README.md", "/LICENSE"]
+
+[package.metadata.docs.rs]
+all-features = true
+targets = ["x86_64-pc-windows-msvc", "x86_64-unknown-linux-gnu"]
+rustdoc-args = ["--cfg", "docsrs"]
 
 [dependencies]
 tokio = { version = "1", optional = true, features = ["io-util", "net", "rt"] }
@@ -30,5 +41,13 @@ tokio = ["dep:tokio"]
 tokio = { version = "1", features = ["io-util", "macros", "net", "rt-multi-thread", "time"] }
 
 [[example]]
-name = "10_tokio_split"
+name = "10_tokio_read_write"
+required-features = ["tokio"]
+
+[[example]]
+name = "11_tokio_split"
+required-features = ["tokio"]
+
+[[example]]
+name = "12_tokio_cancel_read"
 required-features = ["tokio"]
