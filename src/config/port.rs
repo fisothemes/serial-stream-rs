@@ -29,7 +29,7 @@ impl<T: AsRef<str>> From<T> for Port<T> {
     }
 }
 
-impl<'a> Port<&'a str> {
+impl Port<&str> {
     pub fn to_owned(&self) -> Port<String> {
         Port(self.0.to_string())
     }

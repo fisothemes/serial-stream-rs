@@ -1,36 +1,44 @@
 use super::sys::InnerStream;
-use crate::{FullDuplex, Purge};
+use crate::Purge;
 use std::io::{self, Write};
 use std::time::Duration;
 
-pub struct WriteHalf<P: AsRef<str>> {
-    // This is scaffolding. Will likely need to wrap an OS-specific handle or Arc here
-    _inner: InnerStream<P, FullDuplex>,
+/// The write half of a split [`SerialStream`](super::SerialStream).
+#[derive(Debug)]
+pub struct WriteHalf {
+    inner: InnerStream,
 }
 
-impl<P: AsRef<str>> WriteHalf<P> {
+impl WriteHalf {
+    pub(super) fn new(inner: InnerStream) -> Self {
+        Self { inner }
+    }
+
     pub fn purge(&self, what: Purge) -> io::Result<()> {
-        let _ = what;
-        todo!()
+        self.inner.purge(what)
     }
 
     pub fn set_write_timeout(&self, timeout: impl Into<Option<Duration>>) -> io::Result<()> {
-        let _ = timeout;
-        todo!()
+        self.inner.set_write_timeout(timeout.into())
     }
 
     pub fn write_timeout(&self) -> io::Result<Option<Duration>> {
-        todo!()
+        Ok(self.inner.write_timeout())
+    }
+
+    /// Blocks until the driver has sent everything written so far.
+    pub fn flush_hardware(&mut self) -> io::Result<()> {
+        self.inner.flush_hardware()
     }
 }
 
-impl<P: AsRef<str>> Write for WriteHalf<P> {
+impl Write for WriteHalf {
     fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
-        let _ = buf;
-        todo!()
+        self.inner.write(buf)
     }
 
+    /// No user-space buffer; see [`flush_hardware`](WriteHalf::flush_hardware).
     fn flush(&mut self) -> io::Result<()> {
-        todo!()
+        Ok(())
     }
 }

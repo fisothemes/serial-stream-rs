@@ -1,15 +1,38 @@
 use std::time::Duration;
 
-pub(crate) trait Direction {}
+/// Sealed marker trait for the stream direction typestates.
+pub(crate) trait Direction {
+    // Only read by OS backends that exist so far.
+    #[cfg_attr(not(windows), allow(dead_code))]
+    /// Lets the OS layer see which mode, and which RS-485 settings, it must apply.
+    fn kind(&self) -> DirectionKind<'_>;
+}
+
+#[cfg_attr(not(windows), allow(dead_code))]
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum DirectionKind<'a> {
+    Full,
+    Half,
+    AutoHalf(&'a AutoHalfDuplex),
+}
 
 #[derive(Debug, Clone, Copy, Default)]
 pub struct FullDuplex;
-impl Direction for FullDuplex {}
+
+impl Direction for FullDuplex {
+    fn kind(&self) -> DirectionKind<'_> {
+        DirectionKind::Full
+    }
+}
 
 #[derive(Debug, Clone, Copy, Default)]
 pub struct HalfDuplex;
 
-impl Direction for HalfDuplex {}
+impl Direction for HalfDuplex {
+    fn kind(&self) -> DirectionKind<'_> {
+        DirectionKind::Half
+    }
+}
 
 /// Automatic half-duplex mode. The OS kernel automatically toggles the RTS pin.
 #[derive(Debug, Clone, Copy, Default)]
@@ -71,4 +94,8 @@ impl AutoHalfDuplex {
     }
 }
 
-impl Direction for AutoHalfDuplex {}
+impl Direction for AutoHalfDuplex {
+    fn kind(&self) -> DirectionKind<'_> {
+        DirectionKind::AutoHalf(self)
+    }
+}

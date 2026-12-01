@@ -1,6 +1,52 @@
-use crate::config::{Direction, SerialConfig};
+//! Placeholder until the Unix backend exists. `open` always fails, so the
+//! other methods can never be reached.
 
-#[derive(Debug)]
-pub struct InnerStream<P: AsRef<str>, D: Direction> {
-    config: SerialConfig<P, D>,
+use crate::Purge;
+use crate::config::{Direction, SerialConfig};
+use std::convert::Infallible;
+use std::io;
+use std::time::Duration;
+
+#[derive(Debug, Clone)]
+pub(crate) struct InnerStream(Infallible);
+
+#[allow(clippy::unused_self)]
+impl InnerStream {
+    pub(crate) fn open<P: AsRef<str>, D: Direction>(_: &SerialConfig<P, D>) -> io::Result<Self> {
+        Err(crate::sys::unsupported())
+    }
+
+    pub(crate) fn read(&self, _: &mut [u8]) -> io::Result<usize> {
+        match self.0 {}
+    }
+    pub(crate) fn write(&self, _: &[u8]) -> io::Result<usize> {
+        match self.0 {}
+    }
+    pub(crate) fn purge(&self, _: Purge) -> io::Result<()> {
+        match self.0 {}
+    }
+    pub(crate) fn flush_hardware(&self) -> io::Result<()> {
+        match self.0 {}
+    }
+    pub(crate) fn set_rts(&self, _: bool) -> io::Result<()> {
+        match self.0 {}
+    }
+    pub(crate) fn enable_auto_rts(&self) -> io::Result<()> {
+        match self.0 {}
+    }
+    pub(crate) fn disable_auto_rts(&self) -> io::Result<()> {
+        match self.0 {}
+    }
+    pub(crate) fn read_timeout(&self) -> Option<Duration> {
+        match self.0 {}
+    }
+    pub(crate) fn write_timeout(&self) -> Option<Duration> {
+        match self.0 {}
+    }
+    pub(crate) fn set_read_timeout(&self, _: Option<Duration>) -> io::Result<()> {
+        match self.0 {}
+    }
+    pub(crate) fn set_write_timeout(&self, _: Option<Duration>) -> io::Result<()> {
+        match self.0 {}
+    }
 }

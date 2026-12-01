@@ -6,7 +6,8 @@ mod parity;
 mod port;
 mod stop_bits;
 
-pub(crate) use direction::Direction;
+#[cfg_attr(not(windows), allow(unused_imports))]
+pub(crate) use direction::{Direction, DirectionKind};
 use std::time::Duration;
 
 pub use baud_rate::BaudRate;
@@ -138,7 +139,7 @@ impl<P: AsRef<str>> SerialConfig<P, FullDuplex> {
             rts: true,
             read_timeout: None,
             write_timeout: None,
-            mode: FullDuplex::default(),
+            mode: FullDuplex,
         }
     }
 
@@ -154,7 +155,7 @@ impl<P: AsRef<str>> SerialConfig<P, FullDuplex> {
             rts: self.rts,
             read_timeout: self.read_timeout,
             write_timeout: self.write_timeout,
-            mode: HalfDuplex::default(),
+            mode: HalfDuplex,
         }
     }
 }
@@ -196,7 +197,7 @@ impl<P: AsRef<str>> SerialConfig<P, HalfDuplex> {
             rts: self.rts,
             read_timeout: self.read_timeout,
             write_timeout: self.write_timeout,
-            mode: FullDuplex::default(),
+            mode: FullDuplex,
         }
     }
 
@@ -236,7 +237,7 @@ impl<P: AsRef<str>> SerialConfig<P, AutoHalfDuplex> {
             rts: self.rts,
             read_timeout: self.read_timeout,
             write_timeout: self.write_timeout,
-            mode: FullDuplex::default(),
+            mode: FullDuplex,
         }
     }
 
@@ -252,7 +253,7 @@ impl<P: AsRef<str>> SerialConfig<P, AutoHalfDuplex> {
             rts: self.rts,
             read_timeout: self.read_timeout,
             write_timeout: self.write_timeout,
-            mode: HalfDuplex::default(),
+            mode: HalfDuplex,
         }
     }
 

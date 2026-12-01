@@ -4,7 +4,7 @@ mod unix;
 mod windows;
 
 #[cfg(unix)]
-pub use unix::*;
+pub(crate) use unix::*;
 
 #[cfg(windows)]
-pub use windows::*;
+pub(crate) use windows::*;

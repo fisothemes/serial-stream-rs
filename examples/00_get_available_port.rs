@@ -1,7 +1,7 @@
 use serial_stream::{Result, blocking::SerialStream};
 
 fn main() -> Result<()> {
-    let ports = SerialStream::<String>::available_ports()?;
+    let ports = SerialStream::available_ports::<String>()?;
 
     for port in ports {
         println!("Found port: {}", port);

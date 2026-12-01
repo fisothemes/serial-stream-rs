@@ -181,7 +181,7 @@ fn main() -> Result<()> {
 
     // Send a hardware-level interrupt to the OS.
     // This instantly aborts the pending `.read_line()` on the reader thread,
-    // waking it up with an io::Error.
+    // waking it up with an `ErrorKind::ConnectionAborted` error.
     writer.purge(Purge::Read)?;
 
     // Wait for the reader thread to gracefully exit!
@@ -190,6 +190,57 @@ fn main() -> Result<()> {
     Ok(())
 }
 ```
+
+### Async with Tokio
+
+Enable the `tokio` feature to get `serial_stream::tokio`, which mirrors the blocking API with `AsyncRead`/`AsyncWrite` streams.
+
+```rust
+use serial_stream::{Result, tokio::{AsyncReadExt, AsyncWriteExt, SerialStream}};
+use std::time::Duration;
+
+#[tokio::main]
+async fn main() -> Result<()> {
+    let mut stream = SerialStream::open("COM3")?;
+
+    stream.write_all(b"AT\r\n").await?;
+    stream.flush().await?;
+
+    let mut buf = [0; 64];
+    let n = tokio::time::timeout(Duration::from_secs(1), stream.read(&mut buf)).await??;
+    println!("Received: {:?}", &buf[..n]);
+
+    Ok(())
+}
+```
+
+Async streams have no read or write timeouts; wrap calls in `tokio::time::timeout`. To stop a pending read, drop its future. `purge` only discards buffered data.
+
+On Windows, a dropped async stream closes its port a moment later, once the runtime has processed the cancelled read. Reopening the same port straight away can fail with `ErrorKind::PermissionDenied`, so retry after a short sleep.
+
+## Platform Notes
+
+### Windows
+
+- `AutoHalfDuplex` uses the driver's RTS toggle mode. Windows has no RTS delays, inverted RTS or bus termination, so setting any of them makes `open` return `ErrorKind::Unsupported`. Many USB adapters ignore RTS toggle mode entirely and handle RS-485 in their own hardware instead.
+- Hardware flow control drives RTS, so it can't be combined with half-duplex modes.
+- `flush_hardware` returns when the driver reports its buffer empty. Some USB adapters report this before the last bit has left the wire.
+- CH340 adapters: driver versions from 2023 onwards (3.8.x, 3.9.x) can fail to configure some chip batches, so `open` returns OS error 31 ("A device attached to the system is not functioning"). Other programs, PuTTY included, fail the same way. Installing driver 3.7.2022.1 fixes it.
+
+### Linux
+
+Not implemented yet. `open` returns `ErrorKind::Unsupported`.
+
+## Testing
+
+The loopback tests need two connected ports, such as a [com0com](https://com0com.sourceforge.net/) virtual pair on Windows:
+
+```powershell
+$env:SERIAL_STREAM_TEST_PORTS = "COM10,COM11"
+cargo test --features tokio
+```
+
+Without the variable the loopback tests skip themselves.
 
 ## Status
 

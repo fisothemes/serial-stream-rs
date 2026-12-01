@@ -1,0 +1,20 @@
+//! Async serial ports for tokio. Needs the `tokio` feature.
+//!
+//! The API mirrors [`blocking`](crate::blocking), with two differences:
+//!
+//! - There are no read or write timeouts. Wrap calls in `tokio::time::timeout`.
+//! - To stop a pending read, drop its future (for example with `tokio::select!`).
+//!   `purge` only discards buffered data.
+
+mod read_half;
+mod stream;
+mod sys;
+mod write_half;
+
+pub use ::tokio::io::{
+    AsyncBufRead, AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, BufReader,
+    BufWriter,
+};
+pub use read_half::ReadHalf;
+pub use stream::SerialStream;
+pub use write_half::WriteHalf;

@@ -1,0 +1,99 @@
+mod common;
+
+use serial_stream::blocking::{Read, SerialStream, Write};
+use serial_stream::{ErrorKind, Port, Purge, SerialConfig};
+use std::thread;
+use std::time::{Duration, Instant};
+
+#[test]
+fn lists_test_ports() {
+    let (_lock, (a, b)) = require_ports!();
+    let ports: Vec<Port<String>> = SerialStream::available_ports().unwrap().collect();
+    let names: Vec<&str> = ports.iter().map(Port::as_str).collect();
+    assert!(names.contains(&a.as_str()), "{a} missing from {names:?}");
+    assert!(names.contains(&b.as_str()), "{b} missing from {names:?}");
+}
+
+#[test]
+fn round_trip() {
+    let (_lock, (a, b)) = require_ports!();
+    let mut tx = SerialStream::open(a.as_str()).unwrap();
+    let mut rx =
+        SerialStream::open(SerialConfig::new(b.as_str()).with_read_timeout(Duration::from_secs(2)))
+            .unwrap();
+
+    tx.write_all(b"hello").unwrap();
+    let mut buf = [0; 5];
+    rx.read_exact(&mut buf).unwrap();
+    assert_eq!(&buf, b"hello");
+}
+
+#[test]
+fn read_timeout_expires() {
+    let (_lock, (a, _b)) = require_ports!();
+    let mut rx = SerialStream::open(a.as_str()).unwrap();
+    rx.set_read_timeout(Duration::from_millis(100)).unwrap();
+
+    let start = Instant::now();
+    let err = rx.read(&mut [0; 1]).unwrap_err();
+    assert_eq!(err.kind(), ErrorKind::TimedOut);
+    assert!(start.elapsed() >= Duration::from_millis(90));
+}
+
+#[test]
+fn zero_timeout_is_rejected() {
+    let (_lock, (a, _b)) = require_ports!();
+    let rx = SerialStream::open(a.as_str()).unwrap();
+    let err = rx.set_read_timeout(Duration::ZERO).unwrap_err();
+    assert_eq!(err.kind(), ErrorKind::InvalidInput);
+}
+
+#[test]
+fn split_halves_keep_separate_timeouts() {
+    let (_lock, (a, _b)) = require_ports!();
+    let (reader, writer) = SerialStream::open(a.as_str()).unwrap().try_split().unwrap();
+    reader.set_read_timeout(Duration::from_millis(100)).unwrap();
+    writer
+        .set_write_timeout(Duration::from_millis(300))
+        .unwrap();
+    assert_eq!(
+        reader.read_timeout().unwrap(),
+        Some(Duration::from_millis(100))
+    );
+    assert_eq!(
+        writer.write_timeout().unwrap(),
+        Some(Duration::from_millis(300))
+    );
+}
+
+#[test]
+fn purge_wakes_blocked_reader() {
+    let (_lock, (a, _b)) = require_ports!();
+    let (mut reader, writer) = SerialStream::open(a.as_str()).unwrap().try_split().unwrap();
+
+    let blocked = thread::spawn(move || reader.read(&mut [0; 1]));
+    thread::sleep(Duration::from_millis(200));
+    writer.purge(Purge::Read).unwrap();
+
+    let err = blocked.join().unwrap().unwrap_err();
+    assert_eq!(err.kind(), ErrorKind::ConnectionAborted);
+}
+
+#[test]
+fn split_across_threads() {
+    let (_lock, (a, b)) = require_ports!();
+    let (mut a_rx, mut a_tx) = SerialStream::open(a.as_str()).unwrap().try_split().unwrap();
+    let mut b = SerialStream::open(b.as_str()).unwrap();
+
+    let echo = thread::spawn(move || {
+        let mut buf = [0; 4];
+        b.read_exact(&mut buf).unwrap();
+        b.write_all(&buf).unwrap();
+    });
+
+    a_tx.write_all(b"ping").unwrap();
+    let mut buf = [0; 4];
+    a_rx.read_exact(&mut buf).unwrap();
+    assert_eq!(&buf, b"ping");
+    echo.join().unwrap();
+}
