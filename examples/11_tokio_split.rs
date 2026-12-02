@@ -26,7 +26,7 @@ async fn main() -> Result<()> {
     let port_b = args.next().unwrap_or_else(|| "COM6".to_owned());
 
     // 1. Start the "device" on port B: it echoes lines until it reads "bye".
-    let (device_reader, mut device_writer) = SerialStream::open(port_b.as_str())?.try_split()?;
+    let (device_reader, mut device_writer) = SerialStream::open(&port_b)?.try_split()?;
     let echo = tokio::spawn(async move {
         let mut lines = BufReader::new(device_reader).lines();
         while let Some(line) = lines.next_line().await? {
@@ -42,7 +42,7 @@ async fn main() -> Result<()> {
     });
 
     // 2. Open port A and split it.
-    let (reader, mut writer) = SerialStream::open(port_a.as_str())?.try_split()?;
+    let (reader, mut writer) = SerialStream::open(&port_a)?.try_split()?;
 
     // 3. The read half prints replies in its own task.
     let printer = tokio::spawn(async move {

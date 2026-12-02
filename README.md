@@ -50,9 +50,13 @@ It's easy to open a serial port, then send and receive data.
 
 ```rust,no_run
 use serial_stream::{Result, blocking::{Read, Write, SerialStream}};
+use std::time::Duration;
 
 fn main() -> Result<()> {
     let mut stream = SerialStream::open("COM3")?;
+
+    // A new stream has no timeout, so without this a silent device would block forever.
+    stream.set_read_timeout(Duration::from_secs(1))?;
 
     stream.write_all(b"AT\r\n")?;
 
@@ -175,7 +179,7 @@ fn main() -> Result<()> {
 
 Under normal circumstances the port should automatically close when streams are dropped. However, if a stream is split across threads, simply dropping the writer will not wake up a permanently blocked reader thread.
 
-To handle graceful shutdowns in that situation, there is a `.purge()` API. This mirrors the ergonomics of `TcpStream::shutdown()`, which will safely interrupt blocking OS operations from another thread.
+To handle graceful shutdowns in that situation, there is a `.purge()` API. It plays the role of `TcpStream::shutdown()`: it tells the driver to abort pending operations and discard buffered data, which wakes a thread blocked in a read.
 
 ```rust,no_run
 use serial_stream::{
@@ -203,9 +207,8 @@ fn main() -> Result<()> {
 
     writer.write_all(b"Disconnecting...\n")?;
 
-    // Send a hardware-level interrupt to the OS.
-    // This instantly aborts the pending `.read_line()` on the reader thread,
-    // waking it up with an `ErrorKind::ConnectionAborted` error.
+    // Ask the driver to abort pending reads. The `.read_line()` on the reader
+    // thread wakes up straight away with an `ErrorKind::ConnectionAborted` error.
     writer.purge(Purge::Read)?;
 
     // Wait for the reader thread to gracefully exit!

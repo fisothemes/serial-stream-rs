@@ -38,8 +38,8 @@ async fn main() -> Result<()> {
 
     // 1. Frame both ports as lines, with a 1 KiB limit per line.
     let codec = || LinesCodec::new_with_max_length(1024);
-    let mut client = Framed::new(SerialStream::open(port_a.as_str())?, codec());
-    let mut device = Framed::new(SerialStream::open(port_b.as_str())?, codec());
+    let mut client = Framed::new(SerialStream::open(&port_a)?, codec());
+    let mut device = Framed::new(SerialStream::open(&port_b)?, codec());
 
     // 2. The "device" answers every line it receives, until "bye".
     let device_task = tokio::spawn(async move {

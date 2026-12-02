@@ -28,7 +28,7 @@ fn main() -> Result<()> {
     let port_b = args.next().unwrap_or_else(|| "COM6".to_owned());
 
     // 1. RS-485 timing options aren't available everywhere. Check what this OS says.
-    let with_delay = SerialConfig::new(port_a.as_str())
+    let with_delay = SerialConfig::new(&port_a)
         .into_half_duplex()
         .into_auto()
         .with_delay_before_send(Duration::from_millis(1));
@@ -39,13 +39,13 @@ fn main() -> Result<()> {
     }
 
     // 2. Open in manual half-duplex mode, then hand RTS to the driver.
-    let manual = SerialStream::open(SerialConfig::new(port_a.as_str()).into_half_duplex())?;
+    let manual = SerialStream::open(SerialConfig::new(&port_a).into_half_duplex())?;
     let mut auto = manual.try_into_auto()?;
     println!("Switched to automatic RTS.");
 
     // 3. Write as normal; the driver raises and drops RTS around the data.
     //    `auto.set_rts(..)` doesn't exist in this mode.
-    let mut listener = SerialStream::open(port_b.as_str())?;
+    let mut listener = SerialStream::open(&port_b)?;
     listener.set_read_timeout(Duration::from_secs(2))?;
     auto.write_all(b"POLL 1\n")?;
     let mut buf = [0; 7];

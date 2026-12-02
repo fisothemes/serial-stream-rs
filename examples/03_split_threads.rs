@@ -27,7 +27,7 @@ fn main() -> Result<()> {
     let port_b = args.next().unwrap_or_else(|| "COM6".to_owned());
 
     // 1. Start the "device" on port B: it echoes lines until it reads "bye".
-    let device = SerialStream::open(port_b.as_str())?;
+    let device = SerialStream::open(&port_b)?;
     let echo = thread::spawn(move || -> Result<()> {
         let (reader, mut writer) = device.try_split()?;
         for line in BufReader::new(reader).lines() {
@@ -41,7 +41,7 @@ fn main() -> Result<()> {
     });
 
     // 2. Open port A and split it.
-    let (reader, mut writer) = SerialStream::open(port_a.as_str())?.try_split()?;
+    let (reader, mut writer) = SerialStream::open(&port_a)?.try_split()?;
     reader.set_read_timeout(Duration::from_secs(2))?;
 
     // 3. The read half prints replies on its own thread.

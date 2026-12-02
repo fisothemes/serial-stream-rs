@@ -6,9 +6,9 @@
 //!
 //! ## Note
 //!
-//! Async streams ignore the config's read and write timeouts. `flush` waits
-//! until the data has reached the driver; `flush_hardware` also waits for the
-//! driver to send it.
+//! Like tokio's `TcpStream`, async streams have no read or write timeouts;
+//! wrap calls in `tokio::time::timeout`. `flush` waits until the data has
+//! reached the driver; `flush_hardware` also waits for the driver to send it.
 //!
 //! ## PREREQUISITE
 //!
@@ -29,8 +29,8 @@ async fn main() -> Result<()> {
 
     // 1. Open both ends. This must happen inside the runtime.
     println!("Opening {port_a} and {port_b}...");
-    let mut sender = SerialStream::open(port_a.as_str())?;
-    let mut receiver = SerialStream::open(port_b.as_str())?;
+    let mut sender = SerialStream::open(&port_a)?;
+    let mut receiver = SerialStream::open(&port_b)?;
 
     // 2. Send a message and wait until it has reached the driver.
     let message = b"Hello from tokio!";

@@ -17,8 +17,8 @@ fn lists_test_ports() {
 #[test]
 fn round_trip() {
     let (_lock, (a, b)) = require_ports!();
-    let mut tx = SerialStream::open(a.as_str()).unwrap();
-    let mut rx = SerialStream::open(b.as_str()).unwrap();
+    let mut tx = SerialStream::open(&a).unwrap();
+    let mut rx = SerialStream::open(&b).unwrap();
     rx.set_read_timeout(Duration::from_secs(2)).unwrap();
 
     tx.write_all(b"hello").unwrap();
@@ -30,7 +30,7 @@ fn round_trip() {
 #[test]
 fn read_timeout_expires() {
     let (_lock, (a, _b)) = require_ports!();
-    let mut rx = SerialStream::open(a.as_str()).unwrap();
+    let mut rx = SerialStream::open(&a).unwrap();
     rx.set_read_timeout(Duration::from_millis(100)).unwrap();
 
     let start = Instant::now();
@@ -42,7 +42,7 @@ fn read_timeout_expires() {
 #[test]
 fn new_stream_has_no_timeouts() {
     let (_lock, (a, _b)) = require_ports!();
-    let stream = SerialStream::open(a.as_str()).unwrap();
+    let stream = SerialStream::open(&a).unwrap();
     assert_eq!(stream.read_timeout().unwrap(), None);
     assert_eq!(stream.write_timeout().unwrap(), None);
 }
@@ -50,7 +50,7 @@ fn new_stream_has_no_timeouts() {
 #[test]
 fn zero_timeout_is_rejected() {
     let (_lock, (a, _b)) = require_ports!();
-    let rx = SerialStream::open(a.as_str()).unwrap();
+    let rx = SerialStream::open(&a).unwrap();
     let err = rx.set_read_timeout(Duration::ZERO).unwrap_err();
     assert_eq!(err.kind(), ErrorKind::InvalidInput);
 }
@@ -58,7 +58,7 @@ fn zero_timeout_is_rejected() {
 #[test]
 fn split_halves_keep_separate_timeouts() {
     let (_lock, (a, _b)) = require_ports!();
-    let (reader, writer) = SerialStream::open(a.as_str()).unwrap().try_split().unwrap();
+    let (reader, writer) = SerialStream::open(&a).unwrap().try_split().unwrap();
     reader.set_read_timeout(Duration::from_millis(100)).unwrap();
     writer
         .set_write_timeout(Duration::from_millis(300))
@@ -76,7 +76,7 @@ fn split_halves_keep_separate_timeouts() {
 #[test]
 fn purge_wakes_blocked_reader() {
     let (_lock, (a, _b)) = require_ports!();
-    let (mut reader, writer) = SerialStream::open(a.as_str()).unwrap().try_split().unwrap();
+    let (mut reader, writer) = SerialStream::open(&a).unwrap().try_split().unwrap();
 
     let blocked = thread::spawn(move || reader.read(&mut [0; 1]));
     thread::sleep(Duration::from_millis(200));
@@ -89,8 +89,8 @@ fn purge_wakes_blocked_reader() {
 #[test]
 fn split_across_threads() {
     let (_lock, (a, b)) = require_ports!();
-    let (mut a_rx, mut a_tx) = SerialStream::open(a.as_str()).unwrap().try_split().unwrap();
-    let mut b = SerialStream::open(b.as_str()).unwrap();
+    let (mut a_rx, mut a_tx) = SerialStream::open(&a).unwrap().try_split().unwrap();
+    let mut b = SerialStream::open(&b).unwrap();
 
     let echo = thread::spawn(move || {
         let mut buf = [0; 4];
@@ -108,8 +108,8 @@ fn split_across_threads() {
 #[test]
 fn buffer_counts() {
     let (_lock, (a, b)) = require_ports!();
-    let mut tx = SerialStream::open(a.as_str()).unwrap();
-    let mut rx = SerialStream::open(b.as_str()).unwrap();
+    let mut tx = SerialStream::open(&a).unwrap();
+    let mut rx = SerialStream::open(&b).unwrap();
 
     tx.write_all(b"12345").unwrap();
     tx.flush_hardware().unwrap();
@@ -129,7 +129,7 @@ fn buffer_counts() {
 fn split_halves_share_one_handle() {
     use std::os::windows::io::AsRawHandle;
     let (_lock, (a, _b)) = require_ports!();
-    let (reader, writer) = SerialStream::open(a.as_str()).unwrap().try_split().unwrap();
+    let (reader, writer) = SerialStream::open(&a).unwrap().try_split().unwrap();
     assert!(!reader.as_raw_handle().is_null());
     assert_eq!(reader.as_raw_handle(), writer.as_raw_handle());
 }

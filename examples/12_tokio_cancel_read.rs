@@ -27,8 +27,8 @@ async fn main() -> Result<()> {
     let port_a = args.next().unwrap_or_else(|| "COM3".to_owned());
     let port_b = args.next().unwrap_or_else(|| "COM6".to_owned());
 
-    let mut reader = SerialStream::open(port_a.as_str())?;
-    let mut sender = SerialStream::open(port_b.as_str())?;
+    let mut reader = SerialStream::open(&port_a)?;
+    let mut sender = SerialStream::open(&port_b)?;
     let mut buf = [0; 64];
 
     // 1. Race a read against a 1 second "shutdown" signal. Nothing is sent,

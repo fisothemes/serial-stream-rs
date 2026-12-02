@@ -29,11 +29,11 @@ fn main() -> Result<()> {
     let port_b = args.next().unwrap_or_else(|| "COM6".to_owned());
 
     // 1. Open port A in manual half-duplex mode, with RTS low (receiving).
-    let config = SerialConfig::new(port_a.as_str())
+    let config = SerialConfig::new(&port_a)
         .with_rts(false)
         .into_half_duplex();
     let mut bus = SerialStream::open(config)?;
-    let mut listener = SerialStream::open(port_b.as_str())?;
+    let mut listener = SerialStream::open(&port_b)?;
     listener.set_read_timeout(Duration::from_secs(2))?;
 
     for request in [&b"READ TEMP\n"[..], b"READ PRESSURE\n"] {

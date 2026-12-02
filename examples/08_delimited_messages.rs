@@ -35,13 +35,13 @@ fn main() -> Result<()> {
     let port_a = args.next().unwrap_or_else(|| "COM3".to_owned());
     let port_b = args.next().unwrap_or_else(|| "COM6".to_owned());
 
-    let reader = SerialStream::open(port_a.as_str())?;
+    let reader = SerialStream::open(&port_a)?;
     reader.set_read_timeout(Duration::from_millis(200))?;
     let mut reader = BufReader::new(reader);
 
     // 1. The "device" sends three ETX-terminated messages, split into awkward
     //    pieces with pauses, the way they often arrive in practice.
-    let mut device = SerialStream::open(port_b.as_str())?;
+    let mut device = SerialStream::open(&port_b)?;
     let sender = thread::spawn(move || -> Result<()> {
         let pieces: [&[u8]; 5] = [b"TEMP=2", b"1.5\x03PRES", b"=1013\x03", b"HUM=4", b"8\x03"];
         for piece in pieces {

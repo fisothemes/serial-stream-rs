@@ -24,7 +24,7 @@ fn main() -> Result<()> {
     let port = std::env::args().nth(1).unwrap_or_else(|| "COM3".to_owned());
 
     // 1. Open and split. Neither half has a timeout, so a read waits forever.
-    let (reader, writer) = SerialStream::open(port.as_str())?.try_split()?;
+    let (reader, writer) = SerialStream::open(&port)?.try_split()?;
 
     // 2. The reader thread blocks waiting for a line that never comes.
     let blocked = thread::spawn(move || {

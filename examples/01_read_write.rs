@@ -26,8 +26,8 @@ fn main() -> Result<()> {
 
     // 1. Open both ends with the default settings (9600 baud, 8N1).
     println!("Opening {port_a} and {port_b}...");
-    let mut sender = SerialStream::open(port_a.as_str())?;
-    let mut receiver = SerialStream::open(port_b.as_str())?;
+    let mut sender = SerialStream::open(&port_a)?;
+    let mut receiver = SerialStream::open(&port_b)?;
 
     // 2. Give the receiver a timeout so a missing cable doesn't hang the example.
     receiver.set_read_timeout(Duration::from_secs(2))?;
