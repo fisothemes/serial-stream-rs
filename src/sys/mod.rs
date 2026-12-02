@@ -7,6 +7,9 @@
 use std::io;
 use std::time::Duration;
 
+#[cfg(any(windows, test))]
+mod device_id;
+
 #[cfg(unix)]
 mod unix;
 #[cfg(unix)]

@@ -11,8 +11,26 @@ mod handle;
 pub(crate) mod sys;
 
 mod config;
+mod port_info;
 mod purge;
 
 pub use config::*;
+pub use port_info::*;
 pub use purge::*;
+
+/// Lists the serial ports the OS currently knows about, with whatever hardware
+/// details it reports. Sorted so `COM2` comes before `COM10`.
+///
+/// ```no_run
+/// for port in serial_stream::available_ports()? {
+///     match port.usb() {
+///         Some(usb) => println!("{} is USB {:04X}:{:04X}", port.name, usb.vid, usb.pid),
+///         None => println!("{}", port.name),
+///     }
+/// }
+/// # Ok::<(), std::io::Error>(())
+/// ```
+pub fn available_ports() -> Result<Vec<PortInfo>> {
+    sys::available_ports()
+}
 pub use std::io::{Error, ErrorKind, Result};

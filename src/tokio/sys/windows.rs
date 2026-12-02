@@ -61,7 +61,7 @@ impl InnerStream {
                 // A purge aborted mio's background read. The caller didn't
                 // start that read, so it isn't their error.
                 Err(e) if sys::is_aborted(&e) => continue,
-                Err(e) => return Poll::Ready(Err(e)),
+                Err(e) => return Poll::Ready(Err(sys::map_io_error(e))),
             }
         }
     }
@@ -78,7 +78,7 @@ impl InnerStream {
                 // mio reports a purged background write on the next call. This
                 // write hasn't started, so try it again.
                 Err(e) if sys::is_aborted(&e) => continue,
-                Err(e) => return Poll::Ready(Err(e)),
+                Err(e) => return Poll::Ready(Err(sys::map_io_error(e))),
             }
         }
     }
@@ -96,7 +96,7 @@ impl InnerStream {
                 Err(e) if e.kind() == io::ErrorKind::WouldBlock => continue,
                 // The pending write was purged, so nothing is left to flush.
                 Err(e) if sys::is_aborted(&e) => return Poll::Ready(Ok(())),
-                Err(e) => return Poll::Ready(Err(e)),
+                Err(e) => return Poll::Ready(Err(sys::map_io_error(e))),
             }
         }
     }

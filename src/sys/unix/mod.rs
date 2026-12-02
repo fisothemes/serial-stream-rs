@@ -2,7 +2,7 @@
 
 use std::io;
 
-pub(crate) fn available_ports() -> io::Result<Vec<String>> {
+pub(crate) fn available_ports() -> io::Result<Vec<crate::PortInfo>> {
     Err(unsupported())
 }
 

@@ -8,6 +8,25 @@ All notable changes to this project are documented here. The format follows
 
 ## [0.1.0-alpha.2]
 
+### Added
+
+- `PortInfo`, `PortKind` and `UsbInfo`: port listings now include a
+  description and, for USB adapters, the vendor and product IDs, serial
+  number, manufacturer, product name, location and interface number. With the
+  `serde` feature they serialize too.
+- Unplugging an adapter now fails every call on its open stream with
+  `ErrorKind::NotConnected` ("serial device disconnected") instead of
+  Windows' "Access is denied" (`PermissionDenied`).
+- Example `07_reconnect`: waiting for an unplugged adapter and reopening it.
+- Examples `08_delimited_messages` and `13_tokio_codec`: reading
+  delimiter-framed messages with `BufReader::read_until` and tokio-util codecs.
+
+### Changed
+
+- **Breaking:** `SerialStream::available_ports` (blocking and tokio) is
+  replaced by the free function `serial_stream::available_ports()`, which
+  returns `Vec<PortInfo>` instead of an iterator of `Port<P>`.
+
 ### Removed
 
 - **Breaking:** read and write timeouts are no longer part of `SerialConfig`

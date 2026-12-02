@@ -1,6 +1,6 @@
 use super::sys::InnerStream;
 use super::{ReadHalf, WriteHalf};
-use crate::{AutoHalfDuplex, Direction, FullDuplex, HalfDuplex, Port, Purge, SerialConfig};
+use crate::{AutoHalfDuplex, Direction, FullDuplex, HalfDuplex, Purge, SerialConfig};
 use ::tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 use std::io;
 use std::marker::PhantomData;
@@ -9,6 +9,9 @@ use std::task::{Context, Poll};
 
 /// An async serial port. See [`blocking::SerialStream`](crate::blocking::SerialStream)
 /// for what the direction typestate `D` means.
+///
+/// If the adapter is unplugged, every call fails with
+/// [`ErrorKind::NotConnected`](io::ErrorKind::NotConnected).
 ///
 /// Dropping the stream closes the port on the runtime's next I/O poll, not
 /// immediately. Opening the same port again straight away can fail with
@@ -87,17 +90,6 @@ impl<D: Direction> AsyncWrite for SerialStream<D> {
 
     fn poll_shutdown(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
         self.inner.poll_flush(cx)
-    }
-}
-
-impl SerialStream {
-    /// Lists the serial ports the OS currently knows about.
-    ///
-    /// The element type is up to you: `Port<String>` is the usual choice.
-    pub fn available_ports<P: AsRef<str> + From<String>>()
-    -> io::Result<impl Iterator<Item = Port<P>>> {
-        let ports = crate::sys::available_ports()?;
-        Ok(ports.into_iter().map(|name| Port::new(P::from(name))))
     }
 }
 

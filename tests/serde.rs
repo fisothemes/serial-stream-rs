@@ -68,3 +68,22 @@ fn bad_data_bits_are_rejected() {
     let err = toml::from_str::<SerialConfig<String>>("port = \"COM3\"\ndata_bits = 9").unwrap_err();
     assert!(err.to_string().contains("5 to 8"), "{err}");
 }
+
+#[test]
+fn port_info_json_round_trip() {
+    let json = r#"[
+        {"name":"COM3","description":"USB-SERIAL CH340 (COM3)","kind":{"type":"usb","vid":6790,"pid":29987,
+         "serial_number":null,"manufacturer":"wch.cn","product":"USB Serial",
+         "location":"PCIROOT(0)#PCI(1400)#USBROOT(0)#USB(2)","interface":null}},
+        {"name":"CNCA0","description":null,"kind":{"type":"unknown"}}
+    ]"#;
+    let ports: Vec<serial_stream::PortInfo> = serde_json::from_str(json).unwrap();
+
+    let usb = ports[0].usb().expect("first port is USB");
+    assert_eq!((usb.vid, usb.pid), (0x1A86, 0x7523));
+    assert!(ports[1].usb().is_none());
+
+    let again: Vec<serial_stream::PortInfo> =
+        serde_json::from_str(&serde_json::to_string(&ports).unwrap()).unwrap();
+    assert_eq!(ports, again);
+}

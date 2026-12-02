@@ -1,11 +1,16 @@
 use super::sys::InnerStream;
 use super::{ReadHalf, WriteHalf};
-use crate::{AutoHalfDuplex, Direction, FullDuplex, HalfDuplex, Port, Purge, SerialConfig};
+use crate::{AutoHalfDuplex, Direction, FullDuplex, HalfDuplex, Purge, SerialConfig};
 use std::io::{self, Read, Write};
 use std::marker::PhantomData;
 use std::time::Duration;
 
 /// A blocking serial port, used like a `std::net::TcpStream`.
+///
+/// If the adapter is unplugged, every call fails with
+/// [`ErrorKind::NotConnected`](io::ErrorKind::NotConnected). Drop the stream
+/// and open the port again once it's back; until then `open` fails with
+/// [`ErrorKind::NotFound`](io::ErrorKind::NotFound).
 ///
 /// `D` is the direction typestate: [`FullDuplex`] streams can be split,
 /// [`HalfDuplex`] streams expose manual RTS control, and [`AutoHalfDuplex`]
@@ -132,17 +137,6 @@ impl<D: Direction> Write for SerialStream<D> {
     /// [`flush_hardware`](SerialStream::flush_hardware) to wait for the UART.
     fn flush(&mut self) -> io::Result<()> {
         Ok(())
-    }
-}
-
-impl SerialStream {
-    /// Lists the serial ports the OS currently knows about.
-    ///
-    /// The element type is up to you: `Port<String>` is the usual choice.
-    pub fn available_ports<P: AsRef<str> + From<String>>()
-    -> io::Result<impl Iterator<Item = Port<P>>> {
-        let ports = crate::sys::available_ports()?;
-        Ok(ports.into_iter().map(|name| Port::new(P::from(name))))
     }
 }
 

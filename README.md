@@ -19,28 +19,30 @@ serial-stream = "0.1.0-alpha.2"
 ### Features
 
 - `tokio`: async streams in `serial_stream::tokio`.
-- `serde`: `Serialize`/`Deserialize` for `SerialConfig` and its setting types, so a config can be saved to and loaded from TOML, JSON or any other serde format. Only `port` is required when loading; RS-485 delays are stored in milliseconds (`delay_before_send_ms = 2`).
+- `serde`: `Serialize`/`Deserialize` for `SerialConfig`, its setting types and `PortInfo`, so a config can be saved to and loaded from TOML, JSON or any other serde format. Only `port` is required when loading; RS-485 delays are stored in milliseconds (`delay_before_send_ms = 2`).
 
 ## Usage
 
 ### Finding Available Ports
 
-You can query the operating system for available serial ports. The query returns an iterator.
+You can query the operating system for available serial ports. Each one comes with whatever hardware details the OS reports, such as the USB vendor and product IDs, serial number and description.
 
 ```rust,no_run
-use serial_stream::{Port, Result, blocking::SerialStream};
+use serial_stream::Result;
 
 fn main() -> Result<()> {
-    // The compiler will automatically infer the type based on the binding.
-    let ports: Vec<Port<String>> = SerialStream::available_ports()?.collect();
-
-    for port in ports {
-        println!("Found active port: {}", port.as_ref());
+    for port in serial_stream::available_ports()? {
+        match port.usb() {
+            Some(usb) => println!("{}: USB {:04X}:{:04X}", port.name, usb.vid, usb.pid),
+            None => println!("{}", port.name),
+        }
     }
 
     Ok(())
 }
 ```
+
+USB adapters without a serial number (CH340s, for example) can be told apart by `usb.location`, which stays the same as long as each adapter stays in the same USB socket.
 
 ### Basic Read and Write
 
@@ -251,6 +253,7 @@ On Windows, a dropped async stream closes its port a moment later, once the runt
 
 - `AutoHalfDuplex` uses the driver's RTS toggle mode. Windows has no RTS delays, inverted RTS or bus termination, so setting any of them makes `open` return `ErrorKind::Unsupported`. Many USB adapters ignore RTS toggle mode entirely and handle RS-485 in their own hardware instead.
 - Hardware flow control drives RTS, so it can't be combined with half-duplex modes.
+- If a USB adapter is unplugged, every call on its open stream fails with `ErrorKind::NotConnected`, and `open` fails with `ErrorKind::NotFound` until it's back. See `examples/07_reconnect.rs`.
 - `flush_hardware` returns when the driver reports its buffer empty. Some USB adapters report this before the last bit has left the wire.
 - CH340 adapters: driver versions from 2023 onwards (3.8.x, 3.9.x) can fail to configure some chip batches, so `open` returns OS error 31 ("A device attached to the system is not functioning"). Other programs, PuTTY included, fail the same way. Installing driver 3.7.2022.1 fixes it.
 
@@ -277,3 +280,5 @@ The [`examples`](https://github.com/fisothemes/serial-stream-rs/tree/master/exam
 cargo run --example 04_purge_interrupt -- COM3 COM6
 cargo run --example 11_tokio_split --features tokio -- COM3 COM6
 ```
+
+For messages that end in a delimiter, see `08_delimited_messages` (std's `BufReader::read_until`) and `13_tokio_codec` (tokio-util codecs). A single `read` returns whatever has arrived, which may be part of a message or several, so framing belongs in a reader like these.

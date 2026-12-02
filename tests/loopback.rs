@@ -1,15 +1,15 @@
 mod common;
 
 use serial_stream::blocking::{Read, SerialStream, Write};
-use serial_stream::{ErrorKind, Port, Purge};
+use serial_stream::{ErrorKind, Purge};
 use std::thread;
 use std::time::{Duration, Instant};
 
 #[test]
 fn lists_test_ports() {
     let (_lock, (a, b)) = require_ports!();
-    let ports: Vec<Port<String>> = SerialStream::available_ports().unwrap().collect();
-    let names: Vec<&str> = ports.iter().map(Port::as_str).collect();
+    let ports = serial_stream::available_ports().unwrap();
+    let names: Vec<&str> = ports.iter().map(|port| port.name.as_str()).collect();
     assert!(names.contains(&a.as_str()), "{a} missing from {names:?}");
     assert!(names.contains(&b.as_str()), "{b} missing from {names:?}");
 }

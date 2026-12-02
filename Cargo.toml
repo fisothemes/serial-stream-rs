@@ -26,6 +26,8 @@ libc = "0.2"
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.101.0", features = [
     "Win32_Devices_Communication",
+    "Win32_Devices_DeviceAndDriverInstallation",
+    "Win32_Devices_Properties",
     "Win32_Foundation",
     "Win32_Security",
     "Win32_Storage_FileSystem",
@@ -39,6 +41,8 @@ serde = ["dep:serde"]
 tokio = ["dep:tokio"]
 
 [dev-dependencies]
+futures-util = { version = "0.3", features = ["sink"] }
+tokio-util = { version = "0.7", features = ["codec"] }
 serde_json = "1"
 toml = "0.9"
 tokio = { version = "1", features = ["io-util", "macros", "net", "rt-multi-thread", "time"] }
@@ -53,4 +57,8 @@ required-features = ["tokio"]
 
 [[example]]
 name = "12_tokio_cancel_read"
+required-features = ["tokio"]
+
+[[example]]
+name = "13_tokio_codec"
 required-features = ["tokio"]

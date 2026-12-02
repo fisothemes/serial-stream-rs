@@ -196,7 +196,7 @@ impl InnerStream {
         // SAFETY: `overlapped` belongs to the operation started above; `bWait = TRUE`
         // means this only returns once the operation is complete.
         let done = unsafe { GetOverlappedResult(handle, &overlapped, &mut transferred, 1) };
-        sys::check(done).map_err(sys::map_io_error)?;
+        sys::check(done)?;
         Ok(transferred as usize)
     }
 }

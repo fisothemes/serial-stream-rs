@@ -22,7 +22,8 @@ use windows_sys::Win32::Devices::Communication::{
     SetCommTimeouts,
 };
 use windows_sys::Win32::Foundation::{
-    ERROR_OPERATION_ABORTED, GENERIC_READ, GENERIC_WRITE, HANDLE, INVALID_HANDLE_VALUE,
+    ERROR_ACCESS_DENIED, ERROR_DEVICE_NOT_CONNECTED, ERROR_DEVICE_REMOVED, ERROR_OPERATION_ABORTED,
+    GENERIC_READ, GENERIC_WRITE, HANDLE, INVALID_HANDLE_VALUE,
 };
 use windows_sys::Win32::Storage::FileSystem::{
     CreateFileW, FILE_FLAG_OVERLAPPED, FlushFileBuffers, OPEN_EXISTING,
@@ -121,19 +122,37 @@ pub(crate) fn set_rts_control(handle: &impl AsRawHandle, rts: RtsControl) -> io:
     set_comm_state(handle, &dcb)
 }
 
-/// Turns the error a purge leaves on an aborted read or write into something
-/// clearer than "The I/O operation has been aborted".
+/// Gives the errors an open port can fail with a clearer kind and message.
 ///
-/// `Interrupted` would be wrong here: `read_exact`, `write_all` and `BufRead`
-/// retry on it, so a purge would never wake them.
+/// - A purge aborts pending reads and writes with "The I/O operation has been
+///   aborted". That becomes `ConnectionAborted`. `Interrupted` would be wrong:
+///   `read_exact`, `write_all` and `BufRead` retry on it, so a purge would never
+///   wake them.
+/// - An unplugged adapter fails every call on its open handle, usually with
+///   "Access is denied" (checked with a CH340). On an open handle that can only
+///   mean the device is gone, so it becomes `NotConnected`, along with the
+///   explicit "device not connected" and "device removed" codes. Opening a
+///   port another program holds also says "Access is denied", but that comes
+///   from `CreateFileW`, before this mapping applies.
 pub(crate) fn map_io_error(err: io::Error) -> io::Error {
+    const DEVICE_GONE: [u32; 3] = [
+        ERROR_ACCESS_DENIED,
+        ERROR_DEVICE_NOT_CONNECTED,
+        ERROR_DEVICE_REMOVED,
+    ];
+
     if is_aborted(&err) {
-        io::Error::new(
+        return io::Error::new(
             io::ErrorKind::ConnectionAborted,
             "serial I/O aborted by purge",
-        )
-    } else {
-        err
+        );
+    }
+    match err.raw_os_error() {
+        Some(code) if DEVICE_GONE.contains(&(code as u32)) => io::Error::new(
+            io::ErrorKind::NotConnected,
+            format!("serial device disconnected (os error {code})"),
+        ),
+        _ => err,
     }
 }
 
@@ -145,9 +164,10 @@ pub(crate) fn raw(handle: &impl AsRawHandle) -> HANDLE {
     handle.as_raw_handle()
 }
 
+/// Turns a failed Win32 call on an open port into an error, mapped by [`map_io_error`].
 pub(crate) fn check(ret: i32) -> io::Result<()> {
     if ret == 0 {
-        Err(io::Error::last_os_error())
+        Err(map_io_error(io::Error::last_os_error()))
     } else {
         Ok(())
     }
@@ -241,4 +261,42 @@ fn set_comm_state(handle: &impl AsRawHandle, dcb: &DCB) -> io::Result<()> {
 fn millis(duration: Duration) -> u32 {
     let ms = duration.as_nanos().div_ceil(1_000_000);
     ms.clamp(1, READ_WAIT_FOREVER as u128) as u32
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn kind_of(code: u32) -> io::ErrorKind {
+        map_io_error(io::Error::from_raw_os_error(code as i32)).kind()
+    }
+
+    #[test]
+    fn device_gone_becomes_not_connected() {
+        for code in [
+            ERROR_ACCESS_DENIED,
+            ERROR_DEVICE_NOT_CONNECTED,
+            ERROR_DEVICE_REMOVED,
+        ] {
+            assert_eq!(
+                kind_of(code),
+                io::ErrorKind::NotConnected,
+                "os error {code}"
+            );
+        }
+    }
+
+    #[test]
+    fn purge_becomes_connection_aborted() {
+        assert_eq!(
+            kind_of(ERROR_OPERATION_ABORTED),
+            io::ErrorKind::ConnectionAborted
+        );
+    }
+
+    #[test]
+    fn other_errors_pass_through() {
+        let err = map_io_error(io::Error::from_raw_os_error(31));
+        assert_eq!(err.raw_os_error(), Some(31));
+    }
 }
