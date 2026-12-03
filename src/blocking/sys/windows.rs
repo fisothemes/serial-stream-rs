@@ -4,16 +4,15 @@
 
 use crate::Purge;
 use crate::config::{Direction, SerialConfig};
-use crate::sys::{self, RtsControl};
+use crate::sys::{self, Event};
 use std::io;
-use std::os::windows::io::{AsHandle, AsRawHandle, BorrowedHandle, FromRawHandle, OwnedHandle};
+use std::os::windows::io::{AsHandle, BorrowedHandle, OwnedHandle};
 use std::ptr;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 use windows_sys::Win32::Foundation::{ERROR_IO_PENDING, HANDLE};
 use windows_sys::Win32::Storage::FileSystem::{ReadFile, WriteFile};
 use windows_sys::Win32::System::IO::{GetOverlappedResult, OVERLAPPED};
-use windows_sys::Win32::System::Threading::CreateEventW;
 
 /// The port handle, shared by a stream and its split halves.
 #[derive(Debug, Clone)]
@@ -27,6 +26,9 @@ struct Shared {
     /// Read and write timeouts live in one `COMMTIMEOUTS` per handle, so a
     /// change to one must rewrite both under a lock.
     timeouts: Mutex<Timeouts>,
+    /// Held for the length of a line-change wait. Windows allows one pending
+    /// wait per port, so a second wait queues here instead of failing.
+    line_wait: Mutex<()>,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -49,6 +51,7 @@ impl InnerStream {
             shared: Arc::new(Shared {
                 handle,
                 timeouts: Mutex::new(timeouts),
+                line_wait: Mutex::new(()),
             }),
         })
     }
@@ -106,26 +109,25 @@ impl InnerStream {
         Ok(sys::queue_lengths(&self.shared.handle)?.1)
     }
 
-    pub(crate) fn as_handle(&self) -> BorrowedHandle<'_> {
+    pub(crate) fn port(&self) -> BorrowedHandle<'_> {
         self.shared.handle.as_handle()
+    }
+
+    /// Whether this is the only copy, so no stream, half or `LineControls`
+    /// shares the port.
+    pub(crate) fn is_unique(&self) -> bool {
+        Arc::strong_count(&self.shared) == 1
+    }
+
+    pub(crate) fn lock_line_wait(&self) -> MutexGuard<'_, ()> {
+        self.shared
+            .line_wait
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
     }
 
     pub(crate) fn flush_hardware(&self) -> io::Result<()> {
         sys::flush_hardware(&self.shared.handle)
-    }
-
-    pub(crate) fn set_rts(&self, level: bool) -> io::Result<()> {
-        sys::set_rts(&self.shared.handle, level)
-    }
-
-    /// Switches to automatic RS-485 mode, where the driver toggles RTS.
-    pub(crate) fn enable_auto_rts(&self) -> io::Result<()> {
-        sys::set_rts_control(&self.shared.handle, RtsControl::Toggle)
-    }
-
-    /// Returns RTS to manual control, starting low.
-    pub(crate) fn disable_auto_rts(&self) -> io::Result<()> {
-        sys::set_rts_control(&self.shared.handle, RtsControl::Disable)
     }
 
     pub(crate) fn read_timeout(&self) -> Option<Duration> {
@@ -183,7 +185,7 @@ impl InnerStream {
         let event = Event::new()?;
         // SAFETY: an all-zero OVERLAPPED is the documented starting state.
         let mut overlapped: OVERLAPPED = unsafe { std::mem::zeroed() };
-        overlapped.hEvent = sys::raw(&event.0);
+        overlapped.hEvent = event.raw();
 
         if start(handle, &mut overlapped) == 0 {
             let err = io::Error::last_os_error();
@@ -198,30 +200,6 @@ impl InnerStream {
         let done = unsafe { GetOverlappedResult(handle, &overlapped, &mut transferred, 1) };
         sys::check(done)?;
         Ok(transferred as usize)
-    }
-}
-
-/// A manual-reset event for one overlapped operation.
-///
-/// Creating one per call is cheap next to a serial transfer. Caching it per
-/// half is possible later if profiling says so.
-struct Event(OwnedHandle);
-
-impl Event {
-    fn new() -> io::Result<Self> {
-        // SAFETY: null attributes and name are allowed; manual reset, initially unsignalled.
-        let handle = unsafe { CreateEventW(ptr::null(), 1, 0, ptr::null()) };
-        if handle.is_null() {
-            return Err(io::Error::last_os_error());
-        }
-        // SAFETY: `handle` is a fresh event handle that nothing else owns.
-        Ok(Self(unsafe { OwnedHandle::from_raw_handle(handle) }))
-    }
-}
-
-impl AsRawHandle for Event {
-    fn as_raw_handle(&self) -> HANDLE {
-        self.0.as_raw_handle()
     }
 }
 

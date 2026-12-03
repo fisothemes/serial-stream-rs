@@ -2,6 +2,11 @@ use std::time::Duration;
 
 /// Sealed marker trait for the stream direction typestates.
 pub(crate) trait Direction {
+    /// Whether the driver may own RTS through hardware flow control. Only
+    /// full-duplex streams allow it: in the half-duplex modes RTS belongs to
+    /// you or to the RS-485 toggle.
+    const ALLOWS_HARDWARE_FLOW: bool;
+
     // Only read by OS backends that exist so far.
     #[cfg_attr(not(windows), allow(dead_code))]
     /// Lets the OS layer see which mode, and which RS-485 settings, it must apply.
@@ -23,19 +28,24 @@ pub(crate) enum DirectionKind<'a> {
 pub struct FullDuplex;
 
 impl Direction for FullDuplex {
+    const ALLOWS_HARDWARE_FLOW: bool = true;
+
     fn kind(&self) -> DirectionKind<'_> {
         DirectionKind::Full
     }
 }
 
-/// Manual half-duplex mode. You drive RTS yourself with `set_rts`, for
-/// example to switch an RS-485 transceiver between sending and receiving.
+/// Manual half-duplex mode. You drive RTS yourself through the stream's line
+/// controls, for example to switch an RS-485 transceiver between sending and
+/// receiving.
 /// The stream can't be split, so only one side of your code uses the bus.
 #[derive(Debug, Clone, Copy, Default)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct HalfDuplex;
 
 impl Direction for HalfDuplex {
+    const ALLOWS_HARDWARE_FLOW: bool = false;
+
     fn kind(&self) -> DirectionKind<'_> {
         DirectionKind::Half
     }
@@ -133,6 +143,8 @@ impl AutoHalfDuplex {
 }
 
 impl Direction for AutoHalfDuplex {
+    const ALLOWS_HARDWARE_FLOW: bool = false;
+
     fn kind(&self) -> DirectionKind<'_> {
         DirectionKind::AutoHalf(self)
     }

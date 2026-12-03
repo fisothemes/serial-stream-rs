@@ -12,6 +12,18 @@ pub(crate) struct InnerStream(Infallible);
 
 #[allow(clippy::unused_self)]
 impl InnerStream {
+    pub(crate) fn port(&self) -> crate::sys::Port<'_> {
+        crate::sys::Port(&self.0)
+    }
+
+    pub(crate) fn is_unique(&self) -> bool {
+        match self.0 {}
+    }
+
+    pub(crate) fn lock_line_wait(&self) -> std::sync::MutexGuard<'_, ()> {
+        match self.0 {}
+    }
+
     pub(crate) fn open<P: AsRef<str>, D: Direction>(_: &SerialConfig<P, D>) -> io::Result<Self> {
         Err(crate::sys::unsupported())
     }
@@ -32,15 +44,6 @@ impl InnerStream {
         match self.0 {}
     }
     pub(crate) fn flush_hardware(&self) -> io::Result<()> {
-        match self.0 {}
-    }
-    pub(crate) fn set_rts(&self, _: bool) -> io::Result<()> {
-        match self.0 {}
-    }
-    pub(crate) fn enable_auto_rts(&self) -> io::Result<()> {
-        match self.0 {}
-    }
-    pub(crate) fn disable_auto_rts(&self) -> io::Result<()> {
         match self.0 {}
     }
     pub(crate) fn read_timeout(&self) -> Option<Duration> {

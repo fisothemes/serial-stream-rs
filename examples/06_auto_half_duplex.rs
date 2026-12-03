@@ -44,7 +44,7 @@ fn main() -> Result<()> {
     println!("Switched to automatic RTS.");
 
     // 3. Write as normal; the driver raises and drops RTS around the data.
-    //    `auto.set_rts(..)` doesn't exist in this mode.
+    //    `auto.line_controls().set_rts(..)` doesn't exist in this mode.
     let mut listener = SerialStream::open(&port_b)?;
     listener.set_read_timeout(Duration::from_secs(2))?;
     auto.write_all(b"POLL 1\n")?;
@@ -53,8 +53,8 @@ fn main() -> Result<()> {
     print!("Other end received: {}", String::from_utf8_lossy(&buf));
 
     // 4. Take RTS back without closing the port. RTS starts low.
-    let mut manual = auto.try_into_manual()?;
-    manual.set_rts(true)?;
+    let manual = auto.try_into_manual()?;
+    manual.line_controls().set_rts(true)?;
     println!("Back to manual RTS control.");
 
     Ok(())

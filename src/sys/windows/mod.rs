@@ -5,9 +5,11 @@
 //! the tokio stream hands it to tokio's IOCP driver.
 
 mod dcb;
+mod lines;
 mod ports;
 
-pub(crate) use dcb::RtsControl;
+use dcb::RtsControl;
+pub(crate) use lines::*;
 pub(crate) use ports::available_ports;
 
 use crate::config::{Direction, DirectionKind};
@@ -17,9 +19,8 @@ use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
 use std::ptr;
 use std::time::Duration;
 use windows_sys::Win32::Devices::Communication::{
-    CLRRTS, COMMTIMEOUTS, COMSTAT, ClearCommError, DCB, EscapeCommFunction, GetCommState,
-    PURGE_RXABORT, PURGE_RXCLEAR, PURGE_TXABORT, PURGE_TXCLEAR, PurgeComm, SETRTS, SetCommState,
-    SetCommTimeouts,
+    COMMTIMEOUTS, COMSTAT, ClearCommError, DCB, GetCommState, PURGE_RXABORT, PURGE_RXCLEAR,
+    PURGE_TXABORT, PURGE_TXCLEAR, PurgeComm, SetCommState, SetCommTimeouts,
 };
 use windows_sys::Win32::Foundation::{
     ERROR_ACCESS_DENIED, ERROR_DEVICE_NOT_CONNECTED, ERROR_DEVICE_REMOVED, ERROR_OPERATION_ABORTED,
@@ -28,6 +29,7 @@ use windows_sys::Win32::Foundation::{
 use windows_sys::Win32::Storage::FileSystem::{
     CreateFileW, FILE_FLAG_OVERLAPPED, FlushFileBuffers, OPEN_EXISTING,
 };
+use windows_sys::Win32::System::Threading::CreateEventW;
 
 /// Longest port name accepted, in UTF-16 units, including the `\\.\` prefix.
 const MAX_PATH_LEN: usize = 256;
@@ -49,6 +51,9 @@ pub(crate) fn open<P: AsRef<str>, D: Direction>(
     dcb::apply(&mut dcb, config, rts);
     set_comm_state(&handle, &dcb)?;
     set_timeouts(&handle, &timeouts)?;
+    // Best effort: a driver that can't report line events still opens, and
+    // only `wait_line_change` fails on it.
+    let _ = watch_line_events(&handle);
     // Drop anything the driver buffered before we opened the port, as pyserial does.
     purge(&handle, Purge::Both)?;
 
@@ -107,21 +112,6 @@ pub(crate) fn flush_hardware(handle: &impl AsRawHandle) -> io::Result<()> {
     check(unsafe { FlushFileBuffers(raw(handle)) })
 }
 
-/// Drives RTS by hand. Only valid while `fRtsControl` is `Enable` or `Disable`,
-/// which the half-duplex typestate guarantees.
-pub(crate) fn set_rts(handle: &impl AsRawHandle, level: bool) -> io::Result<()> {
-    let function = if level { SETRTS } else { CLRRTS };
-    // SAFETY: `handle` is a live comm handle.
-    check(unsafe { EscapeCommFunction(raw(handle), function) })
-}
-
-/// Switches the RTS mode without touching any other setting.
-pub(crate) fn set_rts_control(handle: &impl AsRawHandle, rts: RtsControl) -> io::Result<()> {
-    let mut dcb = get_comm_state(handle)?;
-    dcb::set_rts_control(&mut dcb, rts);
-    set_comm_state(handle, &dcb)
-}
-
 /// Gives the errors an open port can fail with a clearer kind and message.
 ///
 /// - A purge aborts pending reads and writes with "The I/O operation has been
@@ -158,6 +148,27 @@ pub(crate) fn map_io_error(err: io::Error) -> io::Error {
 
 pub(crate) fn is_aborted(err: &io::Error) -> bool {
     err.raw_os_error() == Some(ERROR_OPERATION_ABORTED as i32)
+}
+
+/// A manual-reset event for one overlapped operation.
+///
+/// Creating one per call is cheap next to a serial transfer.
+pub(crate) struct Event(OwnedHandle);
+
+impl Event {
+    pub(crate) fn new() -> io::Result<Self> {
+        // SAFETY: null attributes and name are allowed; manual reset, initially unsignalled.
+        let handle = unsafe { CreateEventW(ptr::null(), 1, 0, ptr::null()) };
+        if handle.is_null() {
+            return Err(io::Error::last_os_error());
+        }
+        // SAFETY: `handle` is a fresh event handle that nothing else owns.
+        Ok(Self(unsafe { OwnedHandle::from_raw_handle(handle) }))
+    }
+
+    pub(crate) fn raw(&self) -> HANDLE {
+        self.0.as_raw_handle()
+    }
 }
 
 pub(crate) fn raw(handle: &impl AsRawHandle) -> HANDLE {

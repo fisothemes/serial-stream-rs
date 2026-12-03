@@ -1,3 +1,4 @@
+use super::LineControls;
 use super::sys::InnerStream;
 use crate::Purge;
 use ::tokio::io::{AsyncRead, ReadBuf};
@@ -8,17 +9,26 @@ use std::task::{Context, Poll};
 /// The read half of a split [`SerialStream`](super::SerialStream).
 #[derive(Debug)]
 pub struct ReadHalf {
-    inner: InnerStream,
+    controls: LineControls,
 }
 
 impl ReadHalf {
-    pub(super) fn new(inner: InnerStream) -> Self {
-        Self { inner }
+    pub(super) fn new(controls: LineControls) -> Self {
+        Self { controls }
+    }
+
+    /// Settings, modem lines and breaks, shared with the other half.
+    pub fn line_controls(&self) -> &LineControls {
+        &self.controls
+    }
+
+    fn inner(&self) -> &InnerStream {
+        self.controls.inner()
     }
 
     /// Discards buffered data in that direction.
     pub fn purge(&self, what: Purge) -> io::Result<()> {
-        self.inner.purge(what)
+        self.inner().purge(what)
     }
 }
 
@@ -30,6 +40,6 @@ impl AsyncRead for ReadHalf {
         cx: &mut Context<'_>,
         buf: &mut ReadBuf<'_>,
     ) -> Poll<io::Result<()>> {
-        self.inner.poll_read(cx, buf)
+        self.inner().poll_read(cx, buf)
     }
 }

@@ -94,3 +94,35 @@ async fn pending_read_can_be_cancelled() {
     let result = timeout(Duration::from_millis(100), rx.read(&mut [0; 1])).await;
     assert!(result.is_err(), "read should still be pending");
 }
+
+#[tokio::test]
+async fn line_wait_can_be_cancelled_and_reused() {
+    let (_lock, (a, b)) = require_ports!();
+    let app = open(&a).await;
+    app.line_controls().set_dtr(false).unwrap();
+    let gateway = open(&b).await;
+    let controls = gateway.line_controls();
+
+    // Drain events queued since the ports opened.
+    while timeout(Duration::from_millis(100), controls.wait_line_change())
+        .await
+        .is_ok()
+    {}
+
+    // Dropping a pending wait cancels it...
+    assert!(
+        timeout(Duration::from_millis(200), controls.wait_line_change())
+            .await
+            .is_err()
+    );
+
+    // ...and the next wait still works.
+    let waiting = controls.wait_line_change();
+    tokio::time::sleep(Duration::from_millis(150)).await;
+    app.line_controls().set_dtr(true).unwrap();
+    let change = timeout(LIMIT, waiting).await.unwrap().unwrap();
+    assert!(
+        change.modem_status.dsr || change.modem_status.cd,
+        "{change:?}"
+    );
+}

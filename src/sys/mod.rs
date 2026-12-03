@@ -4,6 +4,7 @@
 //! types own the handle and decide how data moves; this layer only opens and
 //! configures the port.
 
+use crate::{BaudRate, DataBits, FlowControl, Parity, StopBits};
 use std::io;
 use std::time::Duration;
 
@@ -19,6 +20,28 @@ pub(crate) use unix::*;
 mod windows;
 #[cfg(windows)]
 pub(crate) use windows::*;
+
+/// The line settings as the driver currently has them.
+#[cfg_attr(not(windows), allow(dead_code))] // only the Windows backend builds these so far
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct LineSettings {
+    pub(crate) baud_rate: BaudRate,
+    pub(crate) data_bits: DataBits,
+    pub(crate) parity: Parity,
+    pub(crate) stop_bits: StopBits,
+    pub(crate) flow_control: FlowControl,
+}
+
+/// One line setting to change on an open port.
+#[cfg_attr(not(windows), allow(dead_code))] // only the Windows backend reads these so far
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum Setting {
+    BaudRate(BaudRate),
+    DataBits(DataBits),
+    Parity(Parity),
+    StopBits(StopBits),
+    FlowControl(FlowControl),
+}
 
 #[cfg_attr(not(windows), allow(dead_code))]
 /// Rejects a zero timeout, the same way `std::net::TcpStream` does.

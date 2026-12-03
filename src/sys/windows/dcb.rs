@@ -1,10 +1,12 @@
-//! Maps a `SerialConfig` onto a Win32 `DCB`.
+//! Reads and writes the line settings in a Win32 `DCB`.
 //!
 //! `windows-sys` exposes the DCB flags as one raw `_bitfield` word, so the bit
 //! positions below come from the C definition in `winbase.h`.
 
 use crate::config::Direction;
-use crate::{DataBits, FlowControl, Parity, SerialConfig, StopBits};
+use crate::sys::{LineSettings, Setting};
+use crate::{BaudRate, DataBits, FlowControl, Parity, SerialConfig, StopBits};
+use std::io;
 use windows_sys::Win32::Devices::Communication::{
     DCB, EVENPARITY, MARKPARITY, NOPARITY, ODDPARITY, ONE5STOPBITS, ONESTOPBIT, SPACEPARITY,
     TWOSTOPBITS,
@@ -47,6 +49,15 @@ impl RtsControl {
     pub(crate) fn from_level(level: bool) -> Self {
         if level { Self::Enable } else { Self::Disable }
     }
+
+    fn from_bits(bits: u32) -> Self {
+        match (bits >> F_RTS_CONTROL_SHIFT) & 0b11 {
+            0 => Self::Disable,
+            1 => Self::Enable,
+            2 => Self::Handshake,
+            _ => Self::Toggle,
+        }
+    }
 }
 
 /// Writes every setting from `config` into `dcb`, keeping the fields we don't
@@ -56,53 +67,112 @@ pub(crate) fn apply<P: AsRef<str>, D: Direction>(
     config: &SerialConfig<P, D>,
     rts: RtsControl,
 ) {
-    let flow = config.flow_control();
+    set(dcb, Setting::BaudRate(config.baud_rate()));
+    set(dcb, Setting::DataBits(config.data_bits()));
+    set(dcb, Setting::Parity(config.parity()));
+    set(dcb, Setting::StopBits(config.stop_bits()));
+    set(dcb, Setting::FlowControl(config.flow_control()));
 
-    dcb.BaudRate = config.baud_rate().as_u32();
-    dcb.ByteSize = match config.data_bits() {
-        DataBits::Five => 5,
-        DataBits::Six => 6,
-        DataBits::Seven => 7,
-        DataBits::Eight => 8,
-    };
-    dcb.Parity = match config.parity() {
-        Parity::None => NOPARITY,
-        Parity::Odd => ODDPARITY,
-        Parity::Even => EVENPARITY,
-        Parity::Mark => MARKPARITY,
-        Parity::Space => SPACEPARITY,
-    };
-    dcb.StopBits = match config.stop_bits() {
-        StopBits::One => ONESTOPBIT,
-        StopBits::OnePointFive => ONE5STOPBITS,
-        StopBits::Two => TWOSTOPBITS,
-    };
-
-    let mut bits = dcb._bitfield;
-    set_flag(&mut bits, F_BINARY, true);
-    set_flag(&mut bits, F_PARITY, config.parity() != Parity::None);
-    set_flag(&mut bits, F_OUTX_CTS_FLOW, flow == FlowControl::Hardware);
-    set_flag(&mut bits, F_OUTX_DSR_FLOW, false);
-    set_flag(&mut bits, F_DSR_SENSITIVITY, false);
-    set_flag(&mut bits, F_OUT_X, flow == FlowControl::Software);
-    set_flag(&mut bits, F_IN_X, flow == FlowControl::Software);
-    set_flag(&mut bits, F_ERROR_CHAR, false);
-    set_flag(&mut bits, F_NULL, false);
+    let bits = &mut dcb._bitfield;
+    set_flag(bits, F_BINARY, true);
+    set_flag(bits, F_OUTX_DSR_FLOW, false);
+    set_flag(bits, F_DSR_SENSITIVITY, false);
+    set_flag(bits, F_ERROR_CHAR, false);
+    set_flag(bits, F_NULL, false);
     // When set, any line error stalls all I/O until `ClearCommError` is called.
-    set_flag(&mut bits, F_ABORT_ON_ERROR, false);
+    set_flag(bits, F_ABORT_ON_ERROR, false);
     let dtr = if config.dtr() {
         DTR_CONTROL_ENABLE
     } else {
         DTR_CONTROL_DISABLE
     };
-    set_field(&mut bits, F_DTR_CONTROL_SHIFT, dtr);
-    set_field(&mut bits, F_RTS_CONTROL_SHIFT, rts as u32);
-    dcb._bitfield = bits;
+    set_field(bits, F_DTR_CONTROL_SHIFT, dtr);
+    set_rts_control(dcb, rts);
+}
 
-    if flow == FlowControl::Software {
-        dcb.XonChar = XON;
-        dcb.XoffChar = XOFF;
+/// Changes one setting in `dcb`.
+///
+/// Changing flow control also moves RTS: hardware flow control hands it to
+/// the driver, and leaving hardware flow control returns it, held high. The
+/// RS-485 toggle and manual levels are left alone otherwise.
+pub(crate) fn set(dcb: &mut DCB, setting: Setting) {
+    match setting {
+        Setting::BaudRate(rate) => dcb.BaudRate = rate.as_u32(),
+        Setting::DataBits(bits) => dcb.ByteSize = u8::from(bits),
+        Setting::Parity(parity) => {
+            dcb.Parity = match parity {
+                Parity::None => NOPARITY,
+                Parity::Odd => ODDPARITY,
+                Parity::Even => EVENPARITY,
+                Parity::Mark => MARKPARITY,
+                Parity::Space => SPACEPARITY,
+            };
+            set_flag(&mut dcb._bitfield, F_PARITY, parity != Parity::None);
+        }
+        Setting::StopBits(stop) => {
+            dcb.StopBits = match stop {
+                StopBits::One => ONESTOPBIT,
+                StopBits::OnePointFive => ONE5STOPBITS,
+                StopBits::Two => TWOSTOPBITS,
+            };
+        }
+        Setting::FlowControl(flow) => {
+            let hardware = flow == FlowControl::Hardware;
+            let software = flow == FlowControl::Software;
+            set_flag(&mut dcb._bitfield, F_OUTX_CTS_FLOW, hardware);
+            set_flag(&mut dcb._bitfield, F_OUT_X, software);
+            set_flag(&mut dcb._bitfield, F_IN_X, software);
+            if software {
+                dcb.XonChar = XON;
+                dcb.XoffChar = XOFF;
+            }
+            if hardware {
+                set_rts_control(dcb, RtsControl::Handshake);
+            } else if rts_control(dcb) == RtsControl::Handshake {
+                set_rts_control(dcb, RtsControl::Enable);
+            }
+        }
     }
+}
+
+/// Reads the line settings back out of `dcb`.
+pub(crate) fn read(dcb: &DCB) -> io::Result<LineSettings> {
+    let unknown = |what: &str| {
+        io::Error::new(
+            io::ErrorKind::InvalidData,
+            format!("the driver reported an unknown {what}"),
+        )
+    };
+    let bits = dcb._bitfield;
+    Ok(LineSettings {
+        baud_rate: BaudRate::new(dcb.BaudRate),
+        data_bits: DataBits::try_from(dcb.ByteSize).map_err(|_| unknown("data bits value"))?,
+        parity: match dcb.Parity {
+            NOPARITY => Parity::None,
+            ODDPARITY => Parity::Odd,
+            EVENPARITY => Parity::Even,
+            MARKPARITY => Parity::Mark,
+            SPACEPARITY => Parity::Space,
+            _ => return Err(unknown("parity")),
+        },
+        stop_bits: match dcb.StopBits {
+            ONESTOPBIT => StopBits::One,
+            ONE5STOPBITS => StopBits::OnePointFive,
+            TWOSTOPBITS => StopBits::Two,
+            _ => return Err(unknown("stop bits value")),
+        },
+        flow_control: if bits & F_OUTX_CTS_FLOW != 0 {
+            FlowControl::Hardware
+        } else if bits & (F_OUT_X | F_IN_X) != 0 {
+            FlowControl::Software
+        } else {
+            FlowControl::None
+        },
+    })
+}
+
+pub(crate) fn rts_control(dcb: &DCB) -> RtsControl {
+    RtsControl::from_bits(dcb._bitfield)
 }
 
 /// Changes only the RTS mode of an existing `DCB`.

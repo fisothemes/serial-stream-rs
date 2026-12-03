@@ -9,6 +9,7 @@
 //! - There are no `bytes_to_read`/`bytes_to_write`. The stream reads ahead into
 //!   its own buffer, so the driver's counts would miss data that has arrived.
 
+mod line_controls;
 mod read_half;
 mod stream;
 mod sys;
@@ -18,6 +19,7 @@ pub use ::tokio::io::{
     AsyncBufRead, AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, BufReader,
     BufWriter,
 };
+pub use line_controls::LineControls;
 pub use read_half::ReadHalf;
 pub use stream::SerialStream;
 pub use write_half::WriteHalf;

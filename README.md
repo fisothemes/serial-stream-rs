@@ -124,6 +124,41 @@ fn main() -> Result<()> {
 }
 ```
 
+### Line Controls
+
+Every stream and split half has `line_controls()`, which gives you the port's settings, modem lines and breaks while it stays open. Borrow it for a quick call, or clone it to use from another thread: every copy controls the same port.
+
+```rust,no_run
+use serial_stream::{BaudRate, Result, blocking::SerialStream};
+use std::time::Duration;
+
+fn main() -> Result<()> {
+    let stream = SerialStream::open("COM3")?;
+    let controls = stream.line_controls();
+
+    // Change settings without reopening, and read them back from the driver.
+    controls.set_baud_rate(BaudRate::B115200)?;
+    println!("Now at {} baud", controls.baud_rate()?);
+
+    // Drive the output lines and read the inputs.
+    controls.set_dtr(true)?;
+    controls.set_rts(false)?;
+    println!("Inputs: {:?}", controls.modem_status()?);
+
+    // Watch for line changes from another thread with a cloned handle.
+    let watcher = controls.clone();
+    std::thread::spawn(move || {
+        while let Ok(change) = watcher.wait_line_change(Duration::from_secs(1)) {
+            println!("Lines now {:?}, break: {}", change.modem_status, change.break_received);
+        }
+    });
+
+    Ok(())
+}
+```
+
+A wait says "something may have changed", not what changed, so compare `modem_status` with the last one you saw. On the tokio stream, `wait_line_change` is `async` and is cancelled by dropping it.
+
 ### Half-Duplex and RS-485 (Typestate Safety)
 
 `serial-stream` uses generic marker types to enforce hardware safety. `FullDuplex` ports allow splitting across threads, while half-duplex configurations strictly enforce turn-taking on the bus.
@@ -148,10 +183,10 @@ fn main() -> Result<()> {
     // worry about bus collisions.
 
     // Manually wake up a sleeping sensor by holding RTS high.
-    bus.set_rts(true)?;
+    bus.line_controls().set_rts(true)?;
     bus.write_all(b"WAKEUP_PULSE\n")?;
     bus.flush_hardware()?; // Blocks until the driver has sent everything.
-    bus.set_rts(false)?;
+    bus.line_controls().set_rts(false)?;
 
     // Now that the sensor is awake, hand RTS control over to the driver.
     // The port is not dropped; it moved into `AutoHalfDuplex`.
@@ -163,7 +198,7 @@ fn main() -> Result<()> {
     //     .into_half_duplex().into_auto()
     //     .with_delay_before_send(std::time::Duration::from_millis(5));
 
-    // `.set_rts()` is now impossible to call on `auto_bus`.
+    // `auto_bus.line_controls().set_rts(..)` is now impossible to call.
     // The Rust compiler protects you from racing the driver!
 
     auto_bus.write_all(b"POLL_DATA\n")?;

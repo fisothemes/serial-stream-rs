@@ -12,4 +12,7 @@ fn streams_are_send_and_sync() {
     assert_send_sync::<serial_stream::tokio::SerialStream>();
     assert_send_sync::<serial_stream::tokio::ReadHalf>();
     assert_send_sync::<serial_stream::tokio::WriteHalf>();
+    assert_send_sync::<serial_stream::blocking::LineControls>();
+    assert_send_sync::<serial_stream::tokio::LineControls>();
+    assert_send_sync::<serial_stream::blocking::LineControls<serial_stream::AutoHalfDuplex>>();
 }

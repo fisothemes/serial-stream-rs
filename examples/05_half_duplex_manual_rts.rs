@@ -38,12 +38,12 @@ fn main() -> Result<()> {
 
     for request in [&b"READ TEMP\n"[..], b"READ PRESSURE\n"] {
         // 2. Raise RTS to take the bus, send, and wait for the driver to finish.
-        bus.set_rts(true)?;
+        bus.line_controls().set_rts(true)?;
         bus.write_all(request)?;
         bus.flush_hardware()?;
 
         // 3. Drop RTS to hand the bus back.
-        bus.set_rts(false)?;
+        bus.line_controls().set_rts(false)?;
         print!("Sent with RTS raised: {}", String::from_utf8_lossy(request));
 
         // 4. The other end receives the request.

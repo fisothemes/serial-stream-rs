@@ -1,9 +1,8 @@
 use super::sys::InnerStream;
-use super::{ReadHalf, WriteHalf};
+use super::{LineControls, ReadHalf, WriteHalf};
 use crate::{AutoHalfDuplex, Direction, FullDuplex, HalfDuplex, Purge, SerialConfig};
 use ::tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 use std::io;
-use std::marker::PhantomData;
 use std::pin::Pin;
 use std::task::{Context, Poll};
 
@@ -20,8 +19,7 @@ use std::task::{Context, Poll};
 #[allow(private_bounds)]
 #[derive(Debug)]
 pub struct SerialStream<D: Direction = FullDuplex> {
-    inner: InnerStream,
-    _direction: PhantomData<D>,
+    controls: LineControls<D>,
 }
 
 #[allow(private_bounds)]
@@ -39,25 +37,36 @@ impl<D: Direction> SerialStream<D> {
 
     /// Discards buffered data in that direction.
     pub fn purge(&self, what: Purge) -> io::Result<()> {
-        self.inner.purge(what)
+        self.inner().purge(what)
     }
 
     /// Waits until the driver has sent everything written so far.
     ///
     /// Some USB adapters report this before the last bit has left the wire.
     pub async fn flush_hardware(&mut self) -> io::Result<()> {
-        self.inner.flush_hardware().await
+        self.inner().flush_hardware().await
+    }
+
+    /// Settings, modem lines and breaks. Clone the result to use it from
+    /// another thread or task while this stream reads or writes.
+    pub fn line_controls(&self) -> &LineControls<D> {
+        &self.controls
     }
 
     fn from_inner(inner: InnerStream) -> Self {
         Self {
-            inner,
-            _direction: PhantomData,
+            controls: LineControls::new(inner),
         }
     }
 
+    fn inner(&self) -> &InnerStream {
+        self.controls.inner()
+    }
+
     fn into_direction<E: Direction>(self) -> SerialStream<E> {
-        SerialStream::from_inner(self.inner)
+        SerialStream {
+            controls: self.controls.into_direction(),
+        }
     }
 }
 
@@ -69,7 +78,7 @@ impl<D: Direction> AsyncRead for SerialStream<D> {
         cx: &mut Context<'_>,
         buf: &mut ReadBuf<'_>,
     ) -> Poll<io::Result<()>> {
-        self.inner.poll_read(cx, buf)
+        self.inner().poll_read(cx, buf)
     }
 }
 
@@ -79,17 +88,17 @@ impl<D: Direction> AsyncWrite for SerialStream<D> {
         cx: &mut Context<'_>,
         buf: &[u8],
     ) -> Poll<io::Result<usize>> {
-        self.inner.poll_write(cx, buf)
+        self.inner().poll_write(cx, buf)
     }
 
     /// Waits until written data has reached the driver. Use
     /// [`flush_hardware`](SerialStream::flush_hardware) to wait for the UART.
     fn poll_flush(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
-        self.inner.poll_flush(cx)
+        self.inner().poll_flush(cx)
     }
 
     fn poll_shutdown(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
-        self.inner.poll_flush(cx)
+        self.inner().poll_flush(cx)
     }
 }
 
@@ -97,8 +106,8 @@ impl SerialStream<FullDuplex> {
     /// Splits the stream into halves that can move to different tasks.
     pub fn try_split(self) -> io::Result<(ReadHalf, WriteHalf)> {
         Ok((
-            ReadHalf::new(self.inner.clone()),
-            WriteHalf::new(self.inner),
+            ReadHalf::new(self.controls.clone()),
+            WriteHalf::new(self.controls),
         ))
     }
 }
@@ -106,14 +115,9 @@ impl SerialStream<FullDuplex> {
 impl SerialStream<HalfDuplex> {
     /// Hands RTS control to the driver (RS-485 transmit enable).
     pub fn try_into_auto(self) -> io::Result<SerialStream<AutoHalfDuplex>> {
-        self.inner.enable_auto_rts()?;
+        self.controls.check_unique()?;
+        crate::sys::enable_auto_rts(&self.inner().port())?;
         Ok(self.into_direction())
-    }
-
-    /// Call [`flush_hardware`](SerialStream::flush_hardware) first if RTS must
-    /// not change until your data has been sent.
-    pub fn set_rts(&mut self, level: bool) -> io::Result<()> {
-        self.inner.set_rts(level)
     }
 }
 
@@ -127,7 +131,8 @@ impl TryFrom<SerialStream<HalfDuplex>> for SerialStream<AutoHalfDuplex> {
 impl SerialStream<AutoHalfDuplex> {
     /// Takes RTS control back from the driver. RTS starts low.
     pub fn try_into_manual(self) -> io::Result<SerialStream<HalfDuplex>> {
-        self.inner.disable_auto_rts()?;
+        self.controls.check_unique()?;
+        crate::sys::disable_auto_rts(&self.inner().port())?;
         Ok(self.into_direction())
     }
 }

@@ -11,10 +11,12 @@ mod handle;
 pub(crate) mod sys;
 
 mod config;
+mod line_controls;
 mod port_info;
 mod purge;
 
 pub use config::*;
+pub use line_controls::{LineChange, ModemStatus};
 pub use port_info::*;
 pub use purge::*;
 
