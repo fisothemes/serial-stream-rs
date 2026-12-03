@@ -30,16 +30,21 @@ use std::io;
 use std::time::Duration;
 use tokio_util::codec::{Framed, LinesCodec};
 
+/// The longest line either side accepts, so a missing `\n` can't grow the
+/// buffer without limit.
+const MAX_LINE: usize = 1024;
+
 #[tokio::main]
 async fn main() -> Result<()> {
     let mut args = std::env::args().skip(1);
     let port_a = args.next().unwrap_or_else(|| "COM3".to_owned());
     let port_b = args.next().unwrap_or_else(|| "COM6".to_owned());
 
-    // 1. Frame both ports as lines, with a 1 KiB limit per line.
-    let codec = || LinesCodec::new_with_max_length(1024);
-    let mut client = Framed::new(SerialStream::open(&port_a)?, codec());
-    let mut device = Framed::new(SerialStream::open(&port_b)?, codec());
+    // 1. Frame both ports as lines, with a limit per line. A codec is
+    //    cheap to clone, so both ports can start from the same one.
+    let codec = LinesCodec::new_with_max_length(MAX_LINE);
+    let mut client = Framed::new(SerialStream::open(&port_a)?, codec.clone());
+    let mut device = Framed::new(SerialStream::open(&port_b)?, codec);
 
     // 2. The "device" answers every line it receives, until "bye".
     let device_task = tokio::spawn(async move {
