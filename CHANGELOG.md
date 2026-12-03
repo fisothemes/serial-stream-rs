@@ -23,6 +23,12 @@ All notable changes to this project are documented here. The format follows
 - `set_rts` now also works on full-duplex streams, unless hardware flow
   control owns RTS.
 - Example `09_line_controls`.
+- Example `14_tokio_relay`: a transparent relay between two ports that
+  mirrors DTR, RTS and breaks both ways and taps the traffic without slowing
+  it, the core of a serial gateway.
+- Example `15_tokio_framed_protocol`: a custom codec for `STX payload ETX
+  checksum` frames that resyncs after noise and drops corrupted, cut-off or
+  oversized frames.
 - README note: some USB adapters (the CH340, for one) accept `set_break`
   without sending a break.
 
