@@ -6,6 +6,34 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.1.0-alpha.3]
+
+### Added
+
+- `LineControls`, from `line_controls()` on every stream and split half
+  (blocking and tokio). Clone it to use from another thread or task; every copy
+  controls the same port.
+  - Change baud rate, data bits, parity, stop bits and flow control on an
+    open port, and read each back from the driver.
+  - `set_dtr`, `set_rts` and `set_break`.
+  - `modem_status()` returns CTS, DSR, RI and CD as a `ModemStatus`.
+  - `wait_line_change()` waits for a modem line change or a break and returns
+    a `LineChange`. Blocking takes a timeout; tokio is `async` and cancelled by
+    dropping it.
+- `set_rts` now also works on full-duplex streams, unless hardware flow
+  control owns RTS.
+- Example `09_line_controls`.
+- README note: some USB adapters (the CH340, for one) accept `set_break`
+  without sending a break.
+
+### Changed
+
+- **Breaking:** `SerialStream<HalfDuplex>::set_rts` moved to
+  `line_controls().set_rts()`.
+- **Breaking:** `try_into_auto` and `try_into_manual` fail with
+  `ErrorKind::ResourceBusy` while cloned `LineControls` exist, so an old copy
+  can't keep driving RTS in the wrong mode.
+
 ## [0.1.0-alpha.2]
 
 ### Added
@@ -67,6 +95,7 @@ First release. Windows only: on other platforms `open` returns
 - `serde` feature: `Serialize`/`Deserialize` for `SerialConfig` and its setting
   types, with durations stored as milliseconds.
 
-[Unreleased]: https://github.com/fisothemes/serial-stream-rs/compare/v0.1.0-alpha.2...HEAD
+[Unreleased]: https://github.com/fisothemes/serial-stream-rs/compare/v0.1.0-alpha.3...HEAD
+[0.1.0-alpha.3]: https://github.com/fisothemes/serial-stream-rs/compare/v0.1.0-alpha.2...v0.1.0-alpha.3
 [0.1.0-alpha.2]: https://github.com/fisothemes/serial-stream-rs/compare/v0.1.0-alpha.1...v0.1.0-alpha.2
 [0.1.0-alpha.1]: https://github.com/fisothemes/serial-stream-rs/releases/tag/v0.1.0-alpha.1

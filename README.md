@@ -13,7 +13,7 @@ A simple, ergonomic, idiomatic Rust serial port library. Serial ports behave lik
 
 ```toml
 [dependencies]
-serial-stream = "0.1.0-alpha.2"
+serial-stream = "0.1.0-alpha.3"
 ```
 
 ### Features
@@ -259,7 +259,7 @@ Enable the `tokio` feature to get `serial_stream::tokio`, which mirrors the bloc
 
 ```toml
 [dependencies]
-serial-stream = { version = "0.1.0-alpha.2", features = ["tokio"] }
+serial-stream = { version = "0.1.0-alpha.3", features = ["tokio"] }
 ```
 
 ```rust,ignore
@@ -293,6 +293,7 @@ On Windows, a dropped async stream closes its port a moment later, once the runt
 - Hardware flow control drives RTS, so it can't be combined with half-duplex modes.
 - If a USB adapter is unplugged, every call on its open stream fails with `ErrorKind::NotConnected`, and `open` fails with `ErrorKind::NotFound` until it's back. See `examples/07_reconnect.rs`.
 - `flush_hardware` returns when the driver reports its buffer empty. Some USB adapters report this before the last bit has left the wire.
+- Some USB adapters accept `set_break` without sending a break. The CH340 does this: the call succeeds and the line never goes low. DMX512 and LIN senders need an adapter that supports breaks.
 - CH340 adapters: driver versions from 2023 onwards (3.8.x, 3.9.x) can fail to configure some chip batches, so `open` returns OS error 31 ("A device attached to the system is not functioning"). Other programs, PuTTY included, fail the same way. Installing driver 3.7.2022.1 fixes it.
 
 ### Linux
