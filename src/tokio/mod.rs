@@ -1,6 +1,6 @@
 //! Async serial ports for tokio. Needs the `tokio` feature.
 //!
-//! The API mirrors [`blocking`](crate::blocking), with two differences:
+//! The API mirrors [`blocking`](crate::blocking), with three differences:
 //!
 //! - There are no read or write timeouts, as with tokio's `TcpStream`. Wrap
 //!   calls in `tokio::time::timeout`.
@@ -8,6 +8,9 @@
 //!   `purge` only discards buffered data.
 //! - There are no `bytes_to_read`/`bytes_to_write`. The stream reads ahead into
 //!   its own buffer, so the driver's counts would miss data that has arrived.
+//!
+//! For other async runtimes, use the blocking stream on its own thread, as
+//! [Other Async Runtimes](crate#other-async-runtimes) shows.
 
 mod line_controls;
 mod read_half;

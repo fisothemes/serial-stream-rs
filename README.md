@@ -285,6 +285,16 @@ Like tokio's `TcpStream`, async streams have no read or write timeouts; wrap cal
 
 On Windows, a dropped async stream closes its port a moment later, once the runtime has processed the cancelled read. Reopening the same port straight away can fail with `ErrorKind::PermissionDenied`, so retry after a short sleep.
 
+### Other Async Runtimes
+
+The async stream is for tokio only. With smol or another runtime, use the blocking stream on its own thread:
+
+- Split it and give each half a thread. Pass data to and from your tasks over an async channel, such as the `async-channel` crate.
+- To stop a reader thread, call `purge(Purge::Read)` on the other half. The blocked read returns `ErrorKind::ConnectionAborted`.
+- For an occasional call, `smol::unblock` runs it on smol's thread pool.
+
+A stream that works on any runtime may come in a later release.
+
 ## Platform Notes
 
 ### Windows

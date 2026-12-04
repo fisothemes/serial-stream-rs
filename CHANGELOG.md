@@ -19,6 +19,9 @@ All notable changes to this project are documented here. The format follows
 - Internal: one shared port type on Windows holds the handle, the last-set DTR
   and RTS levels and the line-wait lock, for the blocking and tokio streams
   alike.
+- Internal: the blocking and tokio streams and their halves share one
+  definition of the code that's the same for both.
+- Docs: how to use the crate with async runtimes other than tokio.
 
 ## [0.1.0-alpha.3]
 
