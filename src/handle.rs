@@ -1,6 +1,6 @@
 //! `AsHandle` and `AsRawHandle` for every stream, half and `LineControls`.
 
-/// Implements the Windows handle traits by forwarding to `self.inner().port()`.
+/// Implements the Windows handle traits by forwarding to `self.inner().handle()`.
 macro_rules! impl_as_handle {
     ($ty:ident $(<$d:ident>)?) => {
         /// The port handle, for Win32 calls this crate doesn't wrap.
@@ -10,7 +10,7 @@ macro_rules! impl_as_handle {
         #[cfg(windows)]
         impl$(<$d: crate::config::Direction>)? std::os::windows::io::AsHandle for $ty$(<$d>)? {
             fn as_handle(&self) -> std::os::windows::io::BorrowedHandle<'_> {
-                self.inner().port()
+                self.inner().handle()
             }
         }
 
@@ -18,7 +18,7 @@ macro_rules! impl_as_handle {
         #[cfg(windows)]
         impl$(<$d: crate::config::Direction>)? std::os::windows::io::AsRawHandle for $ty$(<$d>)? {
             fn as_raw_handle(&self) -> std::os::windows::io::RawHandle {
-                std::os::windows::io::AsRawHandle::as_raw_handle(&self.inner().port())
+                std::os::windows::io::AsRawHandle::as_raw_handle(&self.inner().handle())
             }
         }
     };

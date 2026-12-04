@@ -83,11 +83,11 @@ macro_rules! define_line_controls {
             }
 
             fn settings(&self) -> std::io::Result<crate::sys::LineSettings> {
-                crate::sys::line_settings(&self.inner.port())
+                self.inner.port().line_settings()
             }
 
             fn set(&self, setting: crate::sys::Setting) -> std::io::Result<()> {
-                crate::sys::set_line_setting(&self.inner.port(), setting)
+                self.inner.port().set_line_setting(setting)
             }
 
             /// The current line speed.
@@ -138,8 +138,8 @@ macro_rules! define_line_controls {
             /// Changes the flow control setting.
             ///
             /// [`FlowControl::Hardware`](crate::FlowControl::Hardware) hands RTS
-            /// to the driver, so it's only allowed in full-duplex mode, and
-            /// turning it off leaves RTS high.
+            /// to the driver, so it's only allowed in full-duplex mode. Turning
+            /// it off returns RTS to the level you last set.
             pub fn set_flow_control(&self, flow_control: crate::FlowControl) -> std::io::Result<()> {
                 if flow_control == crate::FlowControl::Hardware && !D::ALLOWS_HARDWARE_FLOW {
                     return Err(std::io::Error::new(
@@ -152,19 +152,19 @@ macro_rules! define_line_controls {
 
             /// Sets the DTR line.
             pub fn set_dtr(&self, level: bool) -> std::io::Result<()> {
-                crate::sys::set_dtr(&self.inner.port(), level)
+                self.inner.port().set_dtr(level)
             }
 
             /// Starts (`true`) or ends (`false`) a break: the transmit line is
             /// held low until you end it. DMX512 and LIN use breaks to mark the
             /// start of a frame.
             pub fn set_break(&self, on: bool) -> std::io::Result<()> {
-                crate::sys::set_break(&self.inner.port(), on)
+                self.inner.port().set_break(on)
             }
 
             /// The input lines right now.
             pub fn modem_status(&self) -> std::io::Result<crate::ModemStatus> {
-                crate::sys::modem_status(&self.inner.port())
+                self.inner.port().modem_status()
             }
         }
 
@@ -174,7 +174,7 @@ macro_rules! define_line_controls {
             /// Fails with [`ErrorKind::InvalidInput`](std::io::ErrorKind::InvalidInput)
             /// while hardware flow control owns RTS.
             pub fn set_rts(&self, level: bool) -> std::io::Result<()> {
-                crate::sys::set_rts(&self.inner.port(), level)
+                self.inner.port().set_rts(level)
             }
         }
 
@@ -183,7 +183,7 @@ macro_rules! define_line_controls {
             /// between sending and receiving. Call `flush_hardware` on the stream
             /// first if RTS must not change until your data has been sent.
             pub fn set_rts(&self, level: bool) -> std::io::Result<()> {
-                crate::sys::set_rts(&self.inner.port(), level)
+                self.inner.port().set_rts(level)
             }
         }
 

@@ -9,27 +9,20 @@
 
 use crate::Purge;
 use crate::config::{Direction, SerialConfig};
-use crate::sys;
+use crate::sys::{self, Port};
 use ::tokio::io::ReadBuf;
 use ::tokio::net::windows::named_pipe::NamedPipeClient;
 use std::future::poll_fn;
 use std::io;
-use std::os::windows::io::{AsHandle, BorrowedHandle, IntoRawHandle};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::os::windows::io::{BorrowedHandle, IntoRawHandle, OwnedHandle};
+use std::sync::Arc;
 use std::task::{Context, Poll, ready};
 
-/// The port, shared by a stream and its split halves.
+/// The port, shared by a stream, its split halves and their `LineControls`.
+/// Tokio's pipe owns the handle.
 #[derive(Debug, Clone)]
 pub(crate) struct InnerStream {
-    shared: Arc<Shared>,
-}
-
-#[derive(Debug)]
-struct Shared {
-    pipe: NamedPipeClient,
-    /// Held for the length of a line-change wait. Windows allows one pending
-    /// wait per port, so a second wait queues here instead of failing.
-    line_wait: Mutex<()>,
+    port: Arc<Port<NamedPipeClient>>,
 }
 
 impl InnerStream {
@@ -38,15 +31,13 @@ impl InnerStream {
     ) -> io::Result<Self> {
         // Reads return as soon as any byte arrives and never time out; async
         // callers use `tokio::time::timeout` instead.
-        let handle = sys::open(config, sys::comm_timeouts(None, None))?;
-        // SAFETY: the handle is overlapped and owned; ownership moves to tokio,
-        // which closes it on failure as well.
-        let pipe = unsafe { NamedPipeClient::from_raw_handle(handle.into_raw_handle())? };
+        let port = sys::open(config, None, None)?.map_io(|handle: OwnedHandle| {
+            // SAFETY: the handle is overlapped and owned; ownership moves to
+            // tokio, which closes it on failure as well.
+            unsafe { NamedPipeClient::from_raw_handle(handle.into_raw_handle()) }
+        })?;
         Ok(Self {
-            shared: Arc::new(Shared {
-                pipe,
-                line_wait: Mutex::new(()),
-            }),
+            port: Arc::new(port),
         })
     }
 
@@ -59,8 +50,8 @@ impl InnerStream {
             return Poll::Ready(Ok(()));
         }
         loop {
-            ready!(self.shared.pipe.poll_read_ready(cx))?;
-            match self.shared.pipe.try_read(buf.initialize_unfilled()) {
+            ready!(self.port.io().poll_read_ready(cx))?;
+            match self.port.io().try_read(buf.initialize_unfilled()) {
                 // mio reports a zero-byte read as EOF, but on a serial port it
                 // only means the 49.7-day read timeout expired. Keep waiting.
                 Ok(0) => continue,
@@ -82,8 +73,8 @@ impl InnerStream {
             return Poll::Ready(Ok(0));
         }
         loop {
-            ready!(self.shared.pipe.poll_write_ready(cx))?;
-            match self.shared.pipe.try_write(buf) {
+            ready!(self.port.io().poll_write_ready(cx))?;
+            match self.port.io().try_write(buf) {
                 Ok(n) => return Poll::Ready(Ok(n)),
                 Err(e) if e.kind() == io::ErrorKind::WouldBlock => continue,
                 // mio reports a purged background write on the next call. This
@@ -101,8 +92,8 @@ impl InnerStream {
     /// in flight, so that's what this waits for.
     pub(crate) fn poll_flush(&self, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
         loop {
-            ready!(self.shared.pipe.poll_write_ready(cx))?;
-            match self.shared.pipe.try_write(&[]) {
+            ready!(self.port.io().poll_write_ready(cx))?;
+            match self.port.io().try_write(&[]) {
                 Ok(_) => return Poll::Ready(Ok(())),
                 Err(e) if e.kind() == io::ErrorKind::WouldBlock => continue,
                 // The pending write was purged, so nothing is left to flush.
@@ -115,31 +106,28 @@ impl InnerStream {
     pub(crate) async fn flush_hardware(&self) -> io::Result<()> {
         poll_fn(|cx| self.poll_flush(cx)).await?;
         // `FlushFileBuffers` blocks until the driver's transmit buffer is empty.
-        let shared = Arc::clone(&self.shared);
-        ::tokio::task::spawn_blocking(move || sys::flush_hardware(&shared.pipe))
+        let port = Arc::clone(&self.port);
+        ::tokio::task::spawn_blocking(move || port.flush_hardware())
             .await
             .map_err(io::Error::other)?
     }
 
-    pub(crate) fn port(&self) -> BorrowedHandle<'_> {
-        self.shared.pipe.as_handle()
+    pub(crate) fn port(&self) -> &Port<NamedPipeClient> {
+        &self.port
+    }
+
+    pub(crate) fn handle(&self) -> BorrowedHandle<'_> {
+        self.port.handle()
     }
 
     /// Whether this is the only copy, so no stream, half or `LineControls`
     /// shares the port.
     pub(crate) fn is_unique(&self) -> bool {
-        Arc::strong_count(&self.shared) == 1
-    }
-
-    pub(crate) fn lock_line_wait(&self) -> MutexGuard<'_, ()> {
-        self.shared
-            .line_wait
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
+        Arc::strong_count(&self.port) == 1
     }
 
     pub(crate) fn purge(&self, what: Purge) -> io::Result<()> {
-        sys::purge(&self.shared.pipe, what)?;
+        self.port.purge(what)?;
         if matches!(what, Purge::Read | Purge::Both) {
             self.discard_read_ahead();
         }
@@ -150,7 +138,7 @@ impl InnerStream {
     /// buffer, so read and drop them here.
     fn discard_read_ahead(&self) {
         let mut scratch = [0u8; 256];
-        while let Ok(n) = self.shared.pipe.try_read(&mut scratch) {
+        while let Ok(n) = self.port.io().try_read(&mut scratch) {
             if n == 0 {
                 break;
             }

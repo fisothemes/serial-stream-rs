@@ -6,6 +6,20 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- Windows: changing a line setting (baud rate, parity, flow control and so on)
+  no longer undoes DTR and RTS levels set with `set_dtr` and `set_rts`. Every
+  settings change now puts both lines back to the levels you last set.
+- Windows: turning hardware flow control off returns RTS to the level you last
+  set, instead of leaving it high.
+
+### Changed
+
+- Internal: one shared port type on Windows holds the handle, the last-set DTR
+  and RTS levels and the line-wait lock, for the blocking and tokio streams
+  alike.
+
 ## [0.1.0-alpha.3]
 
 ### Added

@@ -5,11 +5,13 @@
 //! the tokio stream hands it to tokio's IOCP driver.
 
 mod dcb;
-mod lines;
+mod port;
 mod ports;
 
 use dcb::RtsControl;
-pub(crate) use lines::*;
+#[cfg(feature = "tokio")]
+pub(crate) use port::Cancel;
+pub(crate) use port::{OutputLines, Port};
 pub(crate) use ports::available_ports;
 
 use crate::config::{Direction, DirectionKind};
@@ -18,17 +20,12 @@ use std::io;
 use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
 use std::ptr;
 use std::time::Duration;
-use windows_sys::Win32::Devices::Communication::{
-    COMMTIMEOUTS, COMSTAT, ClearCommError, DCB, GetCommState, PURGE_RXABORT, PURGE_RXCLEAR,
-    PURGE_TXABORT, PURGE_TXCLEAR, PurgeComm, SetCommState, SetCommTimeouts,
-};
+use windows_sys::Win32::Devices::Communication::{COMMTIMEOUTS, DCB, GetCommState, SetCommState};
 use windows_sys::Win32::Foundation::{
     ERROR_ACCESS_DENIED, ERROR_DEVICE_NOT_CONNECTED, ERROR_DEVICE_REMOVED, ERROR_OPERATION_ABORTED,
     GENERIC_READ, GENERIC_WRITE, HANDLE, INVALID_HANDLE_VALUE,
 };
-use windows_sys::Win32::Storage::FileSystem::{
-    CreateFileW, FILE_FLAG_OVERLAPPED, FlushFileBuffers, OPEN_EXISTING,
-};
+use windows_sys::Win32::Storage::FileSystem::{CreateFileW, FILE_FLAG_OVERLAPPED, OPEN_EXISTING};
 use windows_sys::Win32::System::Threading::CreateEventW;
 
 /// Longest port name accepted, in UTF-16 units, including the `\\.\` prefix.
@@ -42,29 +39,32 @@ const READ_WAIT_FOREVER: u32 = u32::MAX - 1;
 /// Opens and configures the port. The handle is overlapped.
 pub(crate) fn open<P: AsRef<str>, D: Direction>(
     config: &SerialConfig<P, D>,
-    timeouts: COMMTIMEOUTS,
-) -> io::Result<OwnedHandle> {
+    read_timeout: Option<Duration>,
+    write_timeout: Option<Duration>,
+) -> io::Result<Port<OwnedHandle>> {
     let rts = initial_rts_control(config)?;
     let handle = create_file(config.port().as_str())?;
 
     let mut dcb = get_comm_state(&handle)?;
     dcb::apply(&mut dcb, config, rts);
     set_comm_state(&handle, &dcb)?;
-    set_timeouts(&handle, &timeouts)?;
-    // Best effort: a driver that can't report line events still opens, and
-    // only `wait_line_change` fails on it.
-    let _ = watch_line_events(&handle);
-    // Drop anything the driver buffered before we opened the port, as pyserial does.
-    purge(&handle, Purge::Both)?;
 
-    Ok(handle)
+    let lines = OutputLines {
+        dtr: config.dtr(),
+        rts: config.rts(),
+    };
+    let port = Port::new(handle, lines);
+    port.set_timeouts(read_timeout, write_timeout)?;
+    // Drop anything the driver buffered before we opened the port, as pyserial does.
+    port.purge(Purge::Both)?;
+    Ok(port)
 }
 
 /// Converts the crate's timeouts to `COMMTIMEOUTS`.
 ///
 /// A `None` read timeout still produces a (49.7 day) timeout; callers that want
 /// to wait forever retry on a zero-byte read.
-pub(crate) fn comm_timeouts(read: Option<Duration>, write: Option<Duration>) -> COMMTIMEOUTS {
+fn comm_timeouts(read: Option<Duration>, write: Option<Duration>) -> COMMTIMEOUTS {
     COMMTIMEOUTS {
         ReadIntervalTimeout: u32::MAX,
         ReadTotalTimeoutMultiplier: u32::MAX,
@@ -73,43 +73,6 @@ pub(crate) fn comm_timeouts(read: Option<Duration>, write: Option<Duration>) -> 
         // Zero means no write timeout.
         WriteTotalTimeoutConstant: write.map_or(0, millis),
     }
-}
-
-pub(crate) fn set_timeouts(handle: &impl AsRawHandle, timeouts: &COMMTIMEOUTS) -> io::Result<()> {
-    // SAFETY: `handle` is a live comm handle and `timeouts` is a valid struct.
-    check(unsafe { SetCommTimeouts(raw(handle), timeouts) })
-}
-
-pub(crate) fn purge(handle: &impl AsRawHandle, what: Purge) -> io::Result<()> {
-    let read = PURGE_RXABORT | PURGE_RXCLEAR;
-    let write = PURGE_TXABORT | PURGE_TXCLEAR;
-    let flags = match what {
-        Purge::Read => read,
-        Purge::Write => write,
-        Purge::Both => read | write,
-    };
-    // SAFETY: `handle` is a live comm handle.
-    check(unsafe { PurgeComm(raw(handle), flags) })
-}
-
-/// Bytes waiting in the driver's receive and transmit queues.
-pub(crate) fn queue_lengths(handle: &impl AsRawHandle) -> io::Result<(usize, usize)> {
-    let mut errors = 0;
-    // SAFETY: an all-zero COMSTAT is valid; `ClearCommError` fills it in.
-    let mut status: COMSTAT = unsafe { std::mem::zeroed() };
-    // This also clears the driver's line-error flags. The port is opened with
-    // `fAbortOnError` off, so nothing depends on them.
-    // SAFETY: `handle` is a live comm handle and both out pointers are valid.
-    check(unsafe { ClearCommError(raw(handle), &mut errors, &mut status) })?;
-    Ok((status.cbInQue as usize, status.cbOutQue as usize))
-}
-
-/// Blocks until the driver reports its transmit buffer empty.
-///
-/// USB adapters may report empty before the last bit has left the wire.
-pub(crate) fn flush_hardware(handle: &impl AsRawHandle) -> io::Result<()> {
-    // SAFETY: `handle` is a live comm handle.
-    check(unsafe { FlushFileBuffers(raw(handle)) })
 }
 
 /// Gives the errors an open port can fail with a clearer kind and message.

@@ -293,7 +293,7 @@ On Windows, a dropped async stream closes its port a moment later, once the runt
 - Hardware flow control drives RTS, so it can't be combined with half-duplex modes.
 - If a USB adapter is unplugged, every call on its open stream fails with `ErrorKind::NotConnected`, and `open` fails with `ErrorKind::NotFound` until it's back. See `examples/07_reconnect.rs`.
 - `flush_hardware` returns when the driver reports its buffer empty. Some USB adapters report this before the last bit has left the wire.
-- Some USB adapters accept `set_break` without sending a break. The CH340 does this: the call succeeds and the line never goes low. DMX512 and LIN senders need an adapter that supports breaks.
+- Some USB adapters can't send a break. On the CH340, `set_break` sometimes succeeds without the line ever going low, and sometimes fails with OS error 31 ("A device attached to the system is not functioning"). DMX512 and LIN senders need an adapter that supports breaks.
 - CH340 adapters: driver versions from 2023 onwards (3.8.x, 3.9.x) can fail to configure some chip batches, so `open` returns OS error 31 ("A device attached to the system is not functioning"). Other programs, PuTTY included, fail the same way. Installing driver 3.7.2022.1 fixes it.
 
 ### Linux

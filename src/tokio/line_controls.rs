@@ -29,12 +29,9 @@ impl<D: Direction> LineControls<D> {
         let cancel = Arc::new(crate::sys::Cancel::new()?);
         let _cancel_on_drop = CancelOnDrop(Arc::clone(&cancel));
 
-        ::tokio::task::spawn_blocking(move || {
-            let _one_at_a_time = inner.lock_line_wait();
-            crate::sys::wait_line_change(&inner.port(), None, Some(&cancel))
-        })
-        .await
-        .map_err(io::Error::other)?
+        ::tokio::task::spawn_blocking(move || inner.port().wait_line_change(None, Some(&cancel)))
+            .await
+            .map_err(io::Error::other)?
     }
 }
 

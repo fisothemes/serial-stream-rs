@@ -3,6 +3,7 @@
 //! `windows-sys` exposes the DCB flags as one raw `_bitfield` word, so the bit
 //! positions below come from the C definition in `winbase.h`.
 
+use super::OutputLines;
 use crate::config::Direction;
 use crate::sys::{LineSettings, Setting};
 use crate::{BaudRate, DataBits, FlowControl, Parity, SerialConfig, StopBits};
@@ -169,6 +170,22 @@ pub(crate) fn read(dcb: &DCB) -> io::Result<LineSettings> {
             FlowControl::None
         },
     })
+}
+
+/// Puts DTR and RTS back to their last-set levels, because the stored settings
+/// don't follow levels set with `EscapeCommFunction`. RTS is only touched
+/// while it's under manual control; in hardware flow control and RS-485 mode
+/// the driver owns it.
+pub(crate) fn restore_lines(dcb: &mut DCB, lines: OutputLines) {
+    let dtr = if lines.dtr {
+        DTR_CONTROL_ENABLE
+    } else {
+        DTR_CONTROL_DISABLE
+    };
+    set_field(&mut dcb._bitfield, F_DTR_CONTROL_SHIFT, dtr);
+    if matches!(rts_control(dcb), RtsControl::Enable | RtsControl::Disable) {
+        set_rts_control(dcb, RtsControl::from_level(lines.rts));
+    }
 }
 
 pub(crate) fn rts_control(dcb: &DCB) -> RtsControl {

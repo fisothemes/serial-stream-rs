@@ -117,15 +117,22 @@ fn wait_wakes_on_dtr_from_another_thread() {
     // The mirroring pattern: a cloned LineControls waits on its own thread.
     let watcher = gateway.line_controls().clone();
     drain_events(&watcher);
-    let waiting = thread::spawn(move || {
-        wait_for(&watcher, "the DTR change", |c| {
-            c.modem_status.dsr || c.modem_status.cd
-        })
-    });
+    // A scoped thread is joined even if the test panics, so the port isn't
+    // still open when the next test takes the lock.
+    let change = thread::scope(|scope| {
+        let waiting = scope.spawn(move || {
+            wait_for(&watcher, "the DTR change", |c| {
+                c.modem_status.dsr || c.modem_status.cd
+            })
+        });
 
-    thread::sleep(SETTLE);
-    app.line_controls().set_dtr(true).unwrap();
-    let change = waiting.join().unwrap();
+        thread::sleep(SETTLE);
+        app.line_controls().set_dtr(true).unwrap();
+        // Re-raise the waiter's own panic, so its message is the one shown.
+        waiting
+            .join()
+            .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
+    });
     assert!(change.modem_status.dsr || change.modem_status.cd);
 }
 
@@ -144,8 +151,9 @@ fn wait_times_out() {
     assert!(start.elapsed() >= Duration::from_millis(190));
 }
 
-/// Fails on adapters that accept a break request without sending one. The
-/// CH340 does this: `set_break` succeeds and the line never goes low.
+/// Fails on adapters that can't send a break. On the CH340, `set_break`
+/// sometimes succeeds without the line going low, and sometimes fails with OS
+/// error 31.
 #[test]
 fn break_is_reported() {
     let (_lock, (a, b)) = require_ports!();
@@ -153,20 +161,27 @@ fn break_is_reported() {
     let gateway = SerialStream::open(&b).unwrap();
     let watcher = gateway.line_controls().clone();
     drain_events(&watcher);
-    let waiting = thread::spawn(move || {
-        wait_for(
-            &watcher,
-            "a break (some adapters, such as the CH340, accept set_break but never send one)",
-            |c| c.break_received,
-        )
+    // Scoped, like the DTR test, so a failure here can't leak the open port
+    // into the next test.
+    let change = thread::scope(|scope| {
+        let waiting = scope.spawn(move || {
+            wait_for(
+                &watcher,
+                "a break (some adapters, such as the CH340, accept set_break but never send one)",
+                |c| c.break_received,
+            )
+        });
+
+        thread::sleep(SETTLE);
+        app.line_controls().set_break(true).unwrap();
+        thread::sleep(SETTLE);
+        app.line_controls().set_break(false).unwrap();
+        // Re-raise the waiter's own panic, so its message is the one shown.
+        waiting
+            .join()
+            .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
     });
-
-    thread::sleep(SETTLE);
-    app.line_controls().set_break(true).unwrap();
-    thread::sleep(SETTLE);
-    app.line_controls().set_break(false).unwrap();
-
-    assert!(waiting.join().unwrap().break_received);
+    assert!(change.break_received);
 }
 
 #[test]
@@ -232,4 +247,72 @@ fn halves_share_line_controls() {
         reader.line_controls().baud_rate().unwrap(),
         BaudRate::B57600
     );
+}
+
+/// A settings change rewrites the port's stored settings. It must not bring
+/// back a DTR level you changed by hand (serial2 #70).
+#[test]
+fn dtr_survives_a_settings_change() {
+    let (_lock, (a, b)) = require_ports!();
+    let app = SerialStream::open(&a).unwrap();
+    let gateway = SerialStream::open(&b).unwrap();
+
+    app.line_controls().set_dtr(false).unwrap();
+    thread::sleep(SETTLE);
+    let before = gateway.line_controls().modem_status().unwrap();
+    assert!(
+        !(before.dsr || before.cd),
+        "DTR should start low: {before:?}"
+    );
+
+    app.line_controls().set_baud_rate(BaudRate::B19200).unwrap();
+    thread::sleep(SETTLE);
+    let after = gateway.line_controls().modem_status().unwrap();
+    assert!(
+        !(after.dsr || after.cd),
+        "changing the baud rate raised DTR again: {after:?}"
+    );
+}
+
+/// The same for RTS.
+#[test]
+fn rts_survives_a_settings_change() {
+    let (_lock, (a, b)) = require_ports!();
+    let app = SerialStream::open(&a).unwrap();
+    let gateway = SerialStream::open(&b).unwrap();
+
+    app.line_controls().set_rts(false).unwrap();
+    thread::sleep(SETTLE);
+    assert!(
+        !gateway.line_controls().modem_status().unwrap().cts,
+        "RTS should start low"
+    );
+
+    app.line_controls().set_parity(Parity::Even).unwrap();
+    thread::sleep(SETTLE);
+    let after = gateway.line_controls().modem_status().unwrap();
+    assert!(
+        !after.cts,
+        "changing the parity raised RTS again: {after:?}"
+    );
+}
+
+/// The other direction: a line raised by hand stays high too.
+#[test]
+fn raised_lines_survive_a_settings_change() {
+    let (_lock, (a, b)) = require_ports!();
+    let config = SerialConfig::new(&a).with_dtr(false).with_rts(false);
+    let app = SerialStream::open(config).unwrap();
+    let gateway = SerialStream::open(&b).unwrap();
+
+    app.line_controls().set_dtr(true).unwrap();
+    app.line_controls().set_rts(true).unwrap();
+    app.line_controls().set_stop_bits(StopBits::Two).unwrap();
+    thread::sleep(SETTLE);
+    let after = gateway.line_controls().modem_status().unwrap();
+    assert!(
+        after.dsr || after.cd,
+        "changing stop bits dropped DTR: {after:?}"
+    );
+    assert!(after.cts, "changing stop bits dropped RTS: {after:?}");
 }

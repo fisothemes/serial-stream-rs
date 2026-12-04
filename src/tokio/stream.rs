@@ -116,7 +116,7 @@ impl SerialStream<HalfDuplex> {
     /// Hands RTS control to the driver (RS-485 transmit enable).
     pub fn try_into_auto(self) -> io::Result<SerialStream<AutoHalfDuplex>> {
         self.controls.check_unique()?;
-        crate::sys::enable_auto_rts(&self.inner().port())?;
+        self.inner().port().enable_auto_rts()?;
         Ok(self.into_direction())
     }
 }
@@ -132,7 +132,7 @@ impl SerialStream<AutoHalfDuplex> {
     /// Takes RTS control back from the driver. RTS starts low.
     pub fn try_into_manual(self) -> io::Result<SerialStream<HalfDuplex>> {
         self.controls.check_unique()?;
-        crate::sys::disable_auto_rts(&self.inner().port())?;
+        self.inner().port().disable_auto_rts()?;
         Ok(self.into_direction())
     }
 }

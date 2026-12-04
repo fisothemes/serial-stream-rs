@@ -4,9 +4,9 @@
 
 use crate::Purge;
 use crate::config::{Direction, SerialConfig};
-use crate::sys::{self, Event};
+use crate::sys::{self, Event, Port};
 use std::io;
-use std::os::windows::io::{AsHandle, BorrowedHandle, OwnedHandle};
+use std::os::windows::io::{BorrowedHandle, OwnedHandle};
 use std::ptr;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
@@ -14,7 +14,7 @@ use windows_sys::Win32::Foundation::{ERROR_IO_PENDING, HANDLE};
 use windows_sys::Win32::Storage::FileSystem::{ReadFile, WriteFile};
 use windows_sys::Win32::System::IO::{GetOverlappedResult, OVERLAPPED};
 
-/// The port handle, shared by a stream and its split halves.
+/// The port, shared by a stream, its split halves and their `LineControls`.
 #[derive(Debug, Clone)]
 pub(crate) struct InnerStream {
     shared: Arc<Shared>,
@@ -22,13 +22,10 @@ pub(crate) struct InnerStream {
 
 #[derive(Debug)]
 struct Shared {
-    handle: OwnedHandle,
+    port: Port<OwnedHandle>,
     /// Read and write timeouts live in one `COMMTIMEOUTS` per handle, so a
     /// change to one must rewrite both under a lock.
     timeouts: Mutex<Timeouts>,
-    /// Held for the length of a line-change wait. Windows allows one pending
-    /// wait per port, so a second wait queues here instead of failing.
-    line_wait: Mutex<()>,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -46,12 +43,11 @@ impl InnerStream {
             read: None,
             write: None,
         };
-        let handle = sys::open(config, sys::comm_timeouts(timeouts.read, timeouts.write))?;
+        let port = sys::open(config, timeouts.read, timeouts.write)?;
         Ok(Self {
             shared: Arc::new(Shared {
-                handle,
+                port,
                 timeouts: Mutex::new(timeouts),
-                line_wait: Mutex::new(()),
             }),
         })
     }
@@ -98,19 +94,23 @@ impl InnerStream {
     }
 
     pub(crate) fn purge(&self, what: Purge) -> io::Result<()> {
-        sys::purge(&self.shared.handle, what)
+        self.port().purge(what)
     }
 
     pub(crate) fn bytes_to_read(&self) -> io::Result<usize> {
-        Ok(sys::queue_lengths(&self.shared.handle)?.0)
+        Ok(self.port().queue_lengths()?.0)
     }
 
     pub(crate) fn bytes_to_write(&self) -> io::Result<usize> {
-        Ok(sys::queue_lengths(&self.shared.handle)?.1)
+        Ok(self.port().queue_lengths()?.1)
     }
 
-    pub(crate) fn port(&self) -> BorrowedHandle<'_> {
-        self.shared.handle.as_handle()
+    pub(crate) fn port(&self) -> &Port<OwnedHandle> {
+        &self.shared.port
+    }
+
+    pub(crate) fn handle(&self) -> BorrowedHandle<'_> {
+        self.port().handle()
     }
 
     /// Whether this is the only copy, so no stream, half or `LineControls`
@@ -119,15 +119,8 @@ impl InnerStream {
         Arc::strong_count(&self.shared) == 1
     }
 
-    pub(crate) fn lock_line_wait(&self) -> MutexGuard<'_, ()> {
-        self.shared
-            .line_wait
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-    }
-
     pub(crate) fn flush_hardware(&self) -> io::Result<()> {
-        sys::flush_hardware(&self.shared.handle)
+        self.port().flush_hardware()
     }
 
     pub(crate) fn read_timeout(&self) -> Option<Duration> {
@@ -155,10 +148,7 @@ impl InnerStream {
         let mut current = self.timeouts();
         let mut next = *current;
         change(&mut next);
-        sys::set_timeouts(
-            &self.shared.handle,
-            &sys::comm_timeouts(next.read, next.write),
-        )?;
+        self.port().set_timeouts(next.read, next.write)?;
         *current = next;
         Ok(())
     }
@@ -181,7 +171,7 @@ impl InnerStream {
         &self,
         start: impl FnOnce(HANDLE, *mut OVERLAPPED) -> i32,
     ) -> io::Result<usize> {
-        let handle = sys::raw(&self.shared.handle);
+        let handle = self.port().raw();
         let event = Event::new()?;
         // SAFETY: an all-zero OVERLAPPED is the documented starting state.
         let mut overlapped: OVERLAPPED = unsafe { std::mem::zeroed() };

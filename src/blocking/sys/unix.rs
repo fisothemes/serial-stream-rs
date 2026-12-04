@@ -12,15 +12,11 @@ pub(crate) struct InnerStream(Infallible);
 
 #[allow(clippy::unused_self)]
 impl InnerStream {
-    pub(crate) fn port(&self) -> crate::sys::Port<'_> {
-        crate::sys::Port(&self.0)
-    }
-
-    pub(crate) fn is_unique(&self) -> bool {
+    pub(crate) fn port(&self) -> &crate::sys::Port {
         match self.0 {}
     }
 
-    pub(crate) fn lock_line_wait(&self) -> std::sync::MutexGuard<'_, ()> {
+    pub(crate) fn is_unique(&self) -> bool {
         match self.0 {}
     }
 

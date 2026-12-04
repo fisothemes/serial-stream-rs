@@ -24,7 +24,6 @@ impl<D: Direction> LineControls<D> {
     pub fn wait_line_change(&self, timeout: impl Into<Option<Duration>>) -> io::Result<LineChange> {
         let timeout = timeout.into();
         crate::sys::check_timeout(timeout)?;
-        let _one_at_a_time = self.inner().lock_line_wait();
-        crate::sys::wait_line_change(&self.inner().port(), timeout, None)
+        self.inner().port().wait_line_change(timeout, None)
     }
 }
