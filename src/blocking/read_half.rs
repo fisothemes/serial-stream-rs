@@ -4,26 +4,12 @@ use crate::Purge;
 use std::io::{self, Read};
 use std::time::Duration;
 
-/// The read half of a split [`SerialStream`](super::SerialStream).
-#[derive(Debug)]
-pub struct ReadHalf {
-    controls: LineControls,
+crate::stream::define_half! {
+    /// The read half of a split [`SerialStream`](super::SerialStream).
+    ReadHalf
 }
 
 impl ReadHalf {
-    pub(super) fn new(controls: LineControls) -> Self {
-        Self { controls }
-    }
-
-    /// Settings, modem lines and breaks, shared with the other half.
-    pub fn line_controls(&self) -> &LineControls {
-        &self.controls
-    }
-
-    fn inner(&self) -> &InnerStream {
-        self.controls.inner()
-    }
-
     /// Discards buffered data in that direction and aborts pending operations.
     /// See [`SerialStream::purge`](super::SerialStream::purge).
     pub fn purge(&self, what: Purge) -> io::Result<()> {
@@ -46,8 +32,6 @@ impl ReadHalf {
         self.inner().bytes_to_read()
     }
 }
-
-crate::handle::impl_as_handle!(ReadHalf);
 
 impl Read for ReadHalf {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {

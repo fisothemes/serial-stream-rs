@@ -14,6 +14,7 @@ mod config;
 mod line_controls;
 mod port_info;
 mod purge;
+mod stream;
 
 pub use config::*;
 pub use line_controls::{LineChange, ModemStatus};

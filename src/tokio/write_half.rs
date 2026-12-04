@@ -6,26 +6,12 @@ use std::io;
 use std::pin::Pin;
 use std::task::{Context, Poll};
 
-/// The write half of a split [`SerialStream`](super::SerialStream).
-#[derive(Debug)]
-pub struct WriteHalf {
-    controls: LineControls,
+crate::stream::define_half! {
+    /// The write half of a split [`SerialStream`](super::SerialStream).
+    WriteHalf
 }
 
 impl WriteHalf {
-    pub(super) fn new(controls: LineControls) -> Self {
-        Self { controls }
-    }
-
-    /// Settings, modem lines and breaks, shared with the other half.
-    pub fn line_controls(&self) -> &LineControls {
-        &self.controls
-    }
-
-    fn inner(&self) -> &InnerStream {
-        self.controls.inner()
-    }
-
     /// Discards buffered data in that direction.
     pub fn purge(&self, what: Purge) -> io::Result<()> {
         self.inner().purge(what)
@@ -36,8 +22,6 @@ impl WriteHalf {
         self.inner().flush_hardware().await
     }
 }
-
-crate::handle::impl_as_handle!(WriteHalf);
 
 impl AsyncWrite for WriteHalf {
     fn poll_write(

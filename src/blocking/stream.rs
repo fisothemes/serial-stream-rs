@@ -1,37 +1,35 @@
 use super::sys::InnerStream;
 use super::{LineControls, ReadHalf, WriteHalf};
-use crate::{AutoHalfDuplex, Direction, FullDuplex, HalfDuplex, Purge, SerialConfig};
+use crate::{Direction, Purge, SerialConfig};
 use std::io::{self, Read, Write};
 use std::time::Duration;
 
-/// A blocking serial port, used like a `std::net::TcpStream`.
-///
-/// If the adapter is unplugged, every call fails with
-/// [`ErrorKind::NotConnected`](io::ErrorKind::NotConnected). Drop the stream
-/// and open the port again once it's back; until then `open` fails with
-/// [`ErrorKind::NotFound`](io::ErrorKind::NotFound).
-///
-/// `D` is the direction typestate: [`FullDuplex`] streams can be split,
-/// [`HalfDuplex`] streams let you drive RTS through their
-/// [`line_controls`](SerialStream::line_controls), and [`AutoHalfDuplex`]
-/// streams leave RTS to the driver.
-///
-/// ```no_run
-/// use serial_stream::blocking::{Read, SerialStream, Write};
-///
-/// let mut stream = SerialStream::open("COM3")?;
-/// stream.set_read_timeout(std::time::Duration::from_secs(1))?;
-///
-/// stream.write_all(b"ping")?;
-/// let mut buf = [0; 64];
-/// let n = stream.read(&mut buf)?;
-/// println!("{:?}", &buf[..n]);
-/// # Ok::<(), std::io::Error>(())
-/// ```
-#[allow(private_bounds)]
-#[derive(Debug)]
-pub struct SerialStream<D: Direction = FullDuplex> {
-    controls: LineControls<D>,
+crate::stream::define_stream! {
+    /// A blocking serial port, used like a `std::net::TcpStream`.
+    ///
+    /// If the adapter is unplugged, every call fails with
+    /// [`ErrorKind::NotConnected`](io::ErrorKind::NotConnected). Drop the stream
+    /// and open the port again once it's back; until then `open` fails with
+    /// [`ErrorKind::NotFound`](io::ErrorKind::NotFound).
+    ///
+    /// `D` is the direction typestate: [`FullDuplex`](crate::FullDuplex)
+    /// streams can be split, [`HalfDuplex`](crate::HalfDuplex) streams let you
+    /// drive RTS through their [`line_controls`](SerialStream::line_controls),
+    /// and [`AutoHalfDuplex`](crate::AutoHalfDuplex) streams leave RTS to the
+    /// driver.
+    ///
+    /// ```no_run
+    /// use serial_stream::blocking::{Read, SerialStream, Write};
+    ///
+    /// let mut stream = SerialStream::open("COM3")?;
+    /// stream.set_read_timeout(std::time::Duration::from_secs(1))?;
+    ///
+    /// stream.write_all(b"ping")?;
+    /// let mut buf = [0; 64];
+    /// let n = stream.read(&mut buf)?;
+    /// println!("{:?}", &buf[..n]);
+    /// # Ok::<(), std::io::Error>(())
+    /// ```
 }
 
 #[allow(private_bounds)]
@@ -105,32 +103,7 @@ impl<D: Direction> SerialStream<D> {
     pub fn flush_hardware(&mut self) -> io::Result<()> {
         self.inner().flush_hardware()
     }
-
-    /// Settings, modem lines and breaks. Clone the result to use it from
-    /// another thread or task while this stream reads or writes.
-    pub fn line_controls(&self) -> &LineControls<D> {
-        &self.controls
-    }
-
-    fn from_inner(inner: InnerStream) -> Self {
-        Self {
-            controls: LineControls::new(inner),
-        }
-    }
-
-    fn inner(&self) -> &InnerStream {
-        self.controls.inner()
-    }
-
-    /// Moves the open port into another direction typestate.
-    fn into_direction<E: Direction>(self) -> SerialStream<E> {
-        SerialStream {
-            controls: self.controls.into_direction(),
-        }
-    }
 }
-
-crate::handle::impl_as_handle!(SerialStream<D>);
 
 impl<D: Direction> Read for SerialStream<D> {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
@@ -147,47 +120,5 @@ impl<D: Direction> Write for SerialStream<D> {
     /// [`flush_hardware`](SerialStream::flush_hardware) to wait for the UART.
     fn flush(&mut self) -> io::Result<()> {
         Ok(())
-    }
-}
-
-impl SerialStream<FullDuplex> {
-    /// Splits the stream into halves that can move to different threads.
-    pub fn try_split(self) -> io::Result<(ReadHalf, WriteHalf)> {
-        Ok((
-            ReadHalf::new(self.controls.clone()),
-            WriteHalf::new(self.controls),
-        ))
-    }
-}
-
-impl SerialStream<HalfDuplex> {
-    /// Hands RTS control to the driver (RS-485 transmit enable).
-    pub fn try_into_auto(self) -> io::Result<SerialStream<AutoHalfDuplex>> {
-        self.controls.check_unique()?;
-        self.inner().port().enable_auto_rts()?;
-        Ok(self.into_direction())
-    }
-}
-
-impl TryFrom<SerialStream<HalfDuplex>> for SerialStream<AutoHalfDuplex> {
-    type Error = io::Error;
-    fn try_from(value: SerialStream<HalfDuplex>) -> Result<Self, Self::Error> {
-        value.try_into_auto()
-    }
-}
-
-impl SerialStream<AutoHalfDuplex> {
-    /// Takes RTS control back from the driver. RTS starts low.
-    pub fn try_into_manual(self) -> io::Result<SerialStream<HalfDuplex>> {
-        self.controls.check_unique()?;
-        self.inner().port().disable_auto_rts()?;
-        Ok(self.into_direction())
-    }
-}
-
-impl TryFrom<SerialStream<AutoHalfDuplex>> for SerialStream<HalfDuplex> {
-    type Error = io::Error;
-    fn try_from(value: SerialStream<AutoHalfDuplex>) -> Result<Self, Self::Error> {
-        value.try_into_manual()
     }
 }

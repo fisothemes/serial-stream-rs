@@ -4,26 +4,12 @@ use crate::Purge;
 use std::io::{self, Write};
 use std::time::Duration;
 
-/// The write half of a split [`SerialStream`](super::SerialStream).
-#[derive(Debug)]
-pub struct WriteHalf {
-    controls: LineControls,
+crate::stream::define_half! {
+    /// The write half of a split [`SerialStream`](super::SerialStream).
+    WriteHalf
 }
 
 impl WriteHalf {
-    pub(super) fn new(controls: LineControls) -> Self {
-        Self { controls }
-    }
-
-    /// Settings, modem lines and breaks, shared with the other half.
-    pub fn line_controls(&self) -> &LineControls {
-        &self.controls
-    }
-
-    fn inner(&self) -> &InnerStream {
-        self.controls.inner()
-    }
-
     /// Discards buffered data in that direction and aborts pending operations.
     /// See [`SerialStream::purge`](super::SerialStream::purge).
     pub fn purge(&self, what: Purge) -> io::Result<()> {
@@ -51,8 +37,6 @@ impl WriteHalf {
         self.inner().flush_hardware()
     }
 }
-
-crate::handle::impl_as_handle!(WriteHalf);
 
 impl Write for WriteHalf {
     fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
