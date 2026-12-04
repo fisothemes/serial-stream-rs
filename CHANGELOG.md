@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.1.0-alpha.4]
+
 ### Fixed
 
 - Windows: changing a line setting (baud rate, parity, flow control and so on)
@@ -124,7 +126,8 @@ First release. Windows only: on other platforms `open` returns
 - `serde` feature: `Serialize`/`Deserialize` for `SerialConfig` and its setting
   types, with durations stored as milliseconds.
 
-[Unreleased]: https://github.com/fisothemes/serial-stream-rs/compare/v0.1.0-alpha.3...HEAD
+[Unreleased]: https://github.com/fisothemes/serial-stream-rs/compare/v0.1.0-alpha.4...HEAD
+[0.1.0-alpha.4]: https://github.com/fisothemes/serial-stream-rs/compare/v0.1.0-alpha.3...v0.1.0-alpha.4
 [0.1.0-alpha.3]: https://github.com/fisothemes/serial-stream-rs/compare/v0.1.0-alpha.2...v0.1.0-alpha.3
 [0.1.0-alpha.2]: https://github.com/fisothemes/serial-stream-rs/compare/v0.1.0-alpha.1...v0.1.0-alpha.2
 [0.1.0-alpha.1]: https://github.com/fisothemes/serial-stream-rs/releases/tag/v0.1.0-alpha.1
