@@ -64,15 +64,24 @@ impl<D: Direction> SerialStream<D> {
     }
 
     /// Sets how long a read waits for the first byte. `None`, the default,
-    /// waits forever.
-    /// A zero duration is rejected. A read that times out returns
-    /// [`ErrorKind::TimedOut`](io::ErrorKind::TimedOut).
+    /// waits forever. A zero duration is rejected. A read that times out
+    /// returns [`ErrorKind::TimedOut`](io::ErrorKind::TimedOut).
+    ///
+    /// The timeout applies to each `read` call, not to a whole message.
+    /// `read_exact` calls `read` until the buffer is full, so it can take
+    /// several timeouts in total, and if one of its reads times out, the bytes
+    /// it had already read are lost. To keep them, read into your own buffer,
+    /// or use `BufReader::read_until`, which keeps what it read when it fails.
     pub fn set_read_timeout(&self, timeout: impl Into<Option<Duration>>) -> io::Result<()> {
         self.inner().set_read_timeout(timeout.into())
     }
 
-    /// Sets how long a write may take. `None`, the default, waits forever. A zero duration
-    /// is rejected.
+    /// Sets how long a write may take. `None`, the default, waits forever. A
+    /// zero duration is rejected.
+    ///
+    /// A write waits while nothing takes the data: with hardware flow control
+    /// while the other end holds CTS low, or on a virtual port pair whose other
+    /// end is closed. Set a write timeout if that must not block forever.
     pub fn set_write_timeout(&self, timeout: impl Into<Option<Duration>>) -> io::Result<()> {
         self.inner().set_write_timeout(timeout.into())
     }

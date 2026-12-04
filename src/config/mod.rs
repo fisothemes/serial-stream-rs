@@ -34,6 +34,10 @@ pub use stop_bits::StopBits;
 /// The defaults match pyserial: 9600 baud, 8 data bits, no parity, 1 stop
 /// bit, no flow control, and DTR and RTS high.
 ///
+/// Many Arduino-style boards restart when DTR goes high, so opening the port
+/// with the defaults restarts them. Use [`with_dtr(false)`](Self::with_dtr) to
+/// leave the board running.
+///
 /// The config holds only the line settings both ends must agree on. Timeouts
 /// belong to the stream, as with `TcpStream`: blocking streams have
 /// `set_read_timeout`, and async streams use `tokio::time::timeout`.
@@ -133,6 +137,10 @@ impl<P: AsRef<str>, D: Direction> SerialConfig<P, D> {
     }
 
     /// Sets the DTR line level after opening. High by default.
+    ///
+    /// `false` stops opening the port from restarting boards that reset on DTR,
+    /// such as most Arduinos. Some drivers still raise DTR for a moment while
+    /// the port opens, so a few boards restart anyway.
     #[must_use]
     pub fn with_dtr(mut self, value: bool) -> Self {
         self.dtr = value;

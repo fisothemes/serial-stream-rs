@@ -5,7 +5,8 @@
 //! gateway. The application talks to one end of a virtual port pair; the
 //! relay holds the other end and the physical port, and:
 //!
-//! - copies bytes in both directions as soon as they arrive,
+//! - copies bytes in both directions as soon as they arrive, and gives up on
+//!   any that nobody takes within a few seconds,
 //! - taps a copy of each direction for logging, without ever slowing the relay,
 //! - mirrors the control lines both ways: each side's DTR, RTS and breaks.
 //!
@@ -19,6 +20,12 @@
 //! output on the other port". CD and RI have no output to drive, so they can't
 //! be passed on. The length of a break isn't reported either, so breaks are
 //! repeated with a fixed length.
+//!
+//! A write waits while nothing takes the data. On com0com that happens when
+//! the application hasn't opened its end, so each relayed write has a timeout:
+//! the relay gives up on data nobody takes, with a warning, instead of
+//! stalling. Data already handed to the driver may still arrive once the
+//! application opens its end.
 //!
 //! Stop with Ctrl+C. For surviving an unplugged adapter, see `07_reconnect`.
 //!
@@ -45,6 +52,9 @@ const BAUD_RATE: BaudRate = BaudRate::B9600;
 /// How long a repeated break lasts. Windows doesn't report the original's
 /// length; DMX512 and LIN need well under this.
 const BREAK_LENGTH: Duration = Duration::from_millis(50);
+
+/// How long a relayed write may wait before the relay gives up on it.
+const WRITE_TIMEOUT: Duration = Duration::from_secs(2);
 
 /// One chunk of relayed bytes, copied for the tap.
 struct Tapped {
@@ -96,8 +106,18 @@ async fn relay(
     loop {
         // A read returns whatever has arrived, so nothing waits for a full buffer.
         let n = from.read(&mut buf).await?;
-        to.write_all(&buf[..n]).await?;
-        to.flush().await?;
+        let write = async {
+            to.write_all(&buf[..n]).await?;
+            to.flush().await
+        };
+        // If nobody takes the data, give up on it and keep relaying.
+        match tokio::time::timeout(WRITE_TIMEOUT, write).await {
+            Ok(written) => written?,
+            Err(_) => {
+                println!("[{direction}] nobody took {n} bytes within {WRITE_TIMEOUT:?}; skipped");
+                continue;
+            }
+        }
 
         // `try_send` never waits: a full channel just loses this copy.
         let _ = tap.try_send(Tapped {

@@ -69,6 +69,8 @@ fn main() -> Result<()> {
 }
 ```
 
+The read timeout applies to each `read` call. `read_exact` makes several reads, so it can take longer than the timeout, and if one of them times out, the bytes it already read are lost. For a message of known length, read into your own buffer until it's full.
+
 ### Reading Lines and Splitting Streams
 
 For complex applications, you can simply split a `FullDuplex` stream into independent read and write halves. You can then integrate these with standard library tools like `BufReader` or `Send` them to another thread.
@@ -98,6 +100,8 @@ fn main() -> Result<()> {
 ### Advanced Configuration
 
 If you need specific settings like hardware flow control, parity, or data terminal readiness, you can use the `SerialConfig` struct to build your configuration and pass it into the `SerialStream::open` method. The default configuration is the same as the python [`serial`](https://pyserial.readthedocs.io/en/latest/pyserial_api.html) library's.
+
+By default, opening a port raises DTR, and many Arduino-style boards restart when it does. Add `.with_dtr(false)` to leave the board running.
 
 ```rust,no_run
 use serial_stream::{
@@ -301,6 +305,7 @@ A stream that works on any runtime may come in a later release.
 
 - `AutoHalfDuplex` uses the driver's RTS toggle mode. Windows has no RTS delays, inverted RTS or bus termination, so setting any of them makes `open` return `ErrorKind::Unsupported`. Many USB adapters ignore RTS toggle mode entirely and handle RS-485 in their own hardware instead.
 - Hardware flow control drives RTS, so it can't be combined with half-duplex modes.
+- On a com0com pair, writing to one end while the other end is closed waits forever. Set a write timeout (or use `tokio::time::timeout`) where that matters.
 - If a USB adapter is unplugged, every call on its open stream fails with `ErrorKind::NotConnected`, and `open` fails with `ErrorKind::NotFound` until it's back. See `examples/07_reconnect.rs`.
 - `flush_hardware` returns when the driver reports its buffer empty. Some USB adapters report this before the last bit has left the wire.
 - Some USB adapters can't send a break. On the CH340, `set_break` sometimes succeeds without the line ever going low, and sometimes fails with OS error 31 ("A device attached to the system is not functioning"). DMX512 and LIN senders need an adapter that supports breaks.

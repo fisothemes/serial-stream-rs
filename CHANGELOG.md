@@ -22,6 +22,12 @@ All notable changes to this project are documented here. The format follows
 - Internal: the blocking and tokio streams and their halves share one
   definition of the code that's the same for both.
 - Docs: how to use the crate with async runtimes other than tokio.
+- Docs: opening a port raises DTR, which restarts many Arduino-style boards;
+  read timeouts apply to each `read`, not to a whole `read_exact`; writes wait
+  forever when nothing takes the data, such as on a com0com pair whose other
+  end is closed.
+- The tokio relay example gives up on writes nobody takes within 2 seconds,
+  instead of stalling.
 
 ## [0.1.0-alpha.3]
 
