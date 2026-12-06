@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Linux: `available_ports` lists serial ports from sysfs, with vendor and
+  product IDs, serial number, manufacturer, product name, USB location and
+  interface for USB adapters. Opening a port is not supported yet.
+
 ## [0.1.0-alpha.4]
 
 ### Fixed

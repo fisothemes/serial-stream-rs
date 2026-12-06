@@ -313,7 +313,7 @@ A stream that works on any runtime may come in a later release.
 
 ### Linux
 
-Not implemented yet. `open` returns `ErrorKind::Unsupported`.
+In progress. `available_ports` lists ports from sysfs, with USB details for USB adapters. `open` still returns `ErrorKind::Unsupported`.
 
 ## Testing
 

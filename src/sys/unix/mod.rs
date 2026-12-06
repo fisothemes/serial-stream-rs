@@ -1,11 +1,15 @@
-//! Unix backend. Not written yet: `open` reports `Unsupported`, so no stream
-//! exists and the line-control functions below can never be reached.
+//! Unix backend. Only port listing on Linux is written so far: `open`
+//! reports `Unsupported`, so no stream exists and the line-control functions
+//! below can never be reached.
 
 use crate::sys::{LineSettings, Setting};
 use crate::{LineChange, ModemStatus};
 use std::convert::Infallible;
 use std::io;
 use std::time::Duration;
+
+#[cfg(target_os = "linux")]
+mod sysfs;
 
 /// The stub stream's port. Uninhabited: no stream can be opened, so no port
 /// exists, and every method below is unreachable.
@@ -66,6 +70,10 @@ impl Cancel {
     pub(crate) fn signal(&self) {}
 }
 
+#[cfg(target_os = "linux")]
+pub(crate) use sysfs::available_ports;
+
+#[cfg(not(target_os = "linux"))]
 pub(crate) fn available_ports() -> io::Result<Vec<crate::PortInfo>> {
     Err(unsupported())
 }
