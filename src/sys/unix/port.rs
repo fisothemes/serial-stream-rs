@@ -199,6 +199,22 @@ impl Cancel {
 }
 
 impl<H: AsRawFd> Port<H> {
+    /// Hands the descriptor to a different owner, keeping the shared state.
+    // Only the tokio stream wraps the descriptor.
+    #[cfg_attr(not(feature = "tokio"), allow(dead_code))]
+    pub(crate) fn map_io<G>(self, change: impl FnOnce(H) -> io::Result<G>) -> io::Result<Port<G>> {
+        Ok(Port {
+            io: change(self.io)?,
+            line_events: self.line_events,
+        })
+    }
+
+    /// Whatever owns the descriptor.
+    #[cfg_attr(not(feature = "tokio"), allow(dead_code))]
+    pub(crate) fn io(&self) -> &H {
+        &self.io
+    }
+
     pub(crate) fn raw(&self) -> RawFd {
         self.io.as_raw_fd()
     }

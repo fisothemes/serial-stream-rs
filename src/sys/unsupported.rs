@@ -23,6 +23,16 @@ pub(crate) fn open<P: AsRef<str>, D: Direction>(
 pub(crate) struct Port<H>(Infallible, PhantomData<H>);
 
 impl<H> Port<H> {
+    #[cfg_attr(not(feature = "tokio"), allow(dead_code))]
+    pub(crate) fn map_io<G>(self, _: impl FnOnce(H) -> io::Result<G>) -> io::Result<Port<G>> {
+        match self.0 {}
+    }
+
+    #[cfg_attr(not(feature = "tokio"), allow(dead_code))]
+    pub(crate) fn io(&self) -> &H {
+        match self.0 {}
+    }
+
     pub(crate) fn raw(&self) -> RawFd {
         match self.0 {}
     }

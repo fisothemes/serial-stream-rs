@@ -1,50 +1,123 @@
-//! Placeholder until the async Unix backend exists. `open` always fails, so
-//! the other methods can never be reached.
+//! Async I/O on Unix: the non-blocking descriptor, registered with tokio's
+//! reactor through `AsyncFd`.
 
 use crate::Purge;
 use crate::config::{Direction, SerialConfig};
+use crate::sys::{self, Port};
 use ::tokio::io::ReadBuf;
-use std::convert::Infallible;
+use ::tokio::io::unix::AsyncFd;
 use std::io;
-use std::task::{Context, Poll};
+use std::os::fd::{AsRawFd, OwnedFd};
+use std::sync::Arc;
+use std::task::{Context, Poll, ready};
 
+/// The port, shared by a stream, its split halves and their `LineControls`.
 #[derive(Debug, Clone)]
-pub(crate) struct InnerStream(Infallible);
+pub(crate) struct InnerStream {
+    port: Arc<Port<AsyncFd<OwnedFd>>>,
+}
 
-#[allow(clippy::unused_self, clippy::unused_async)]
 impl InnerStream {
-    pub(crate) fn port(&self) -> &crate::sys::Port<std::os::fd::OwnedFd> {
-        match self.0 {}
-    }
-
-    pub(crate) fn is_unique(&self) -> bool {
-        match self.0 {}
-    }
-
-    pub(crate) fn open<P: AsRef<str>, D: Direction>(_: &SerialConfig<P, D>) -> io::Result<Self> {
-        Err(io::Error::new(
-            io::ErrorKind::Unsupported,
-            "the tokio stream is not supported on this operating system yet",
-        ))
+    pub(crate) fn open<P: AsRef<str>, D: Direction>(
+        config: &SerialConfig<P, D>,
+    ) -> io::Result<Self> {
+        let port = sys::open(config)?.map_io(|fd| {
+            // SAFETY: the `OwnedFd` keeps the same descriptor open until the
+            // `AsyncFd` drops it.
+            unsafe { AsyncFd::register(fd) }.map_err(io::Error::from)
+        })?;
+        Ok(Self {
+            port: Arc::new(port),
+        })
     }
 
     pub(crate) fn poll_read(
         &self,
-        _: &mut Context<'_>,
-        _: &mut ReadBuf<'_>,
+        cx: &mut Context<'_>,
+        buf: &mut ReadBuf<'_>,
     ) -> Poll<io::Result<()>> {
-        match self.0 {}
+        if buf.remaining() == 0 {
+            return Poll::Ready(Ok(()));
+        }
+        loop {
+            let mut ready = ready!(self.port.io().poll_read_ready(cx))?;
+            let unfilled = buf.initialize_unfilled();
+            let result = ready.try_io(|fd| {
+                // SAFETY: the descriptor is open and `unfilled` is valid for its length.
+                let n = unsafe {
+                    libc::read(fd.as_raw_fd(), unfilled.as_mut_ptr().cast(), unfilled.len())
+                };
+                result_of(n)
+            });
+            match result {
+                // Readable with nothing to read: the device hung up.
+                Ok(Ok(0)) => return Poll::Ready(Err(sys::not_connected())),
+                Ok(Ok(n)) => {
+                    buf.advance(n);
+                    return Poll::Ready(Ok(()));
+                }
+                Ok(Err(err)) if err.kind() == io::ErrorKind::Interrupted => continue,
+                Ok(Err(err)) => return Poll::Ready(Err(sys::map_io_error(err))),
+                // Not ready after all; `try_io` cleared the readiness.
+                Err(_would_block) => continue,
+            }
+        }
     }
-    pub(crate) fn poll_write(&self, _: &mut Context<'_>, _: &[u8]) -> Poll<io::Result<usize>> {
-        match self.0 {}
+
+    pub(crate) fn poll_write(&self, cx: &mut Context<'_>, buf: &[u8]) -> Poll<io::Result<usize>> {
+        if buf.is_empty() {
+            return Poll::Ready(Ok(0));
+        }
+        loop {
+            let mut ready = ready!(self.port.io().poll_write_ready(cx))?;
+            let result = ready.try_io(|fd| {
+                // SAFETY: the descriptor is open and `buf` is valid for its length.
+                let n = unsafe { libc::write(fd.as_raw_fd(), buf.as_ptr().cast(), buf.len()) };
+                result_of(n)
+            });
+            match result {
+                Ok(Ok(n)) => return Poll::Ready(Ok(n)),
+                Ok(Err(err)) if err.kind() == io::ErrorKind::Interrupted => continue,
+                Ok(Err(err)) => return Poll::Ready(Err(sys::map_io_error(err))),
+                Err(_would_block) => continue,
+            }
+        }
     }
+
+    /// Writes go straight to the driver, so there is nothing to flush here.
+    #[allow(clippy::unused_self)]
     pub(crate) fn poll_flush(&self, _: &mut Context<'_>) -> Poll<io::Result<()>> {
-        match self.0 {}
+        Poll::Ready(Ok(()))
     }
+
+    /// Waits on tokio's blocking pool, as `tcdrain` blocks the thread.
     pub(crate) async fn flush_hardware(&self) -> io::Result<()> {
-        match self.0 {}
+        let port = Arc::clone(&self.port);
+        ::tokio::task::spawn_blocking(move || port.flush_hardware())
+            .await
+            .map_err(io::Error::other)?
     }
-    pub(crate) fn purge(&self, _: Purge) -> io::Result<()> {
-        match self.0 {}
+
+    pub(crate) fn port(&self) -> &Port<AsyncFd<OwnedFd>> {
+        &self.port
+    }
+
+    /// Whether this is the only copy, so no stream, half or `LineControls`
+    /// shares the port.
+    pub(crate) fn is_unique(&self) -> bool {
+        Arc::strong_count(&self.port) == 1
+    }
+
+    pub(crate) fn purge(&self, what: Purge) -> io::Result<()> {
+        self.port.purge(what)
+    }
+}
+
+/// The result of a `read` or `write` call, with `-1` as the OS error.
+fn result_of(n: isize) -> io::Result<usize> {
+    if n < 0 {
+        Err(io::Error::last_os_error())
+    } else {
+        Ok(n as usize)
     }
 }

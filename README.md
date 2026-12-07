@@ -7,7 +7,7 @@
 
 A simple, ergonomic, idiomatic Rust serial port library. Serial ports behave like `std::net::TcpStream`: open, read, write, split into halves, and interrupt a blocked reader from another thread. Blocking and tokio streams share the same API.
 
-> **Alpha:** Windows is complete. Linux has the blocking stream and most line controls; the rest is in progress (see [Linux](#linux)). APIs may change between alpha releases.
+> **Alpha:** Windows and Linux. macOS and the BSDs aren't supported yet. APIs may change between alpha releases.
 
 ## Installation
 
@@ -313,7 +313,7 @@ A stream that works on any runtime may come in a later release.
 
 ### Linux
 
-In progress. Working so far: `available_ports` (from sysfs, with USB details), the blocking stream (read, write, timeouts, purge, buffer counts, `flush_hardware`), line settings, DTR, RTS, break, modem status, `wait_line_change` and RS-485 mode. Not yet: the tokio stream, which returns `ErrorKind::Unsupported`.
+Everything above works on Linux: `available_ports` (from sysfs, with USB details), the blocking and tokio streams, line settings, DTR, RTS, break, modem status, `wait_line_change` and RS-485 mode. Android isn't supported yet.
 
 - Your user needs to be in the `dialout` group to open serial ports: `sudo usermod -aG dialout $USER`, then log in again. Without it, `open` fails with `ErrorKind::PermissionDenied`.
 - A port opens once at a time, as on Windows. A second `open` fails with `ErrorKind::PermissionDenied`, but root can still open a port that's in use.

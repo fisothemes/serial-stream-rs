@@ -22,9 +22,9 @@ impl<D: Direction> LineControls<D> {
     /// The OS allows one wait per port at a time, so a second wait, from
     /// another clone or task, starts once the first one ends.
     pub async fn wait_line_change(&self) -> io::Result<LineChange> {
-        // The wait is a blocking Win32 call, so it runs on tokio's blocking
-        // pool. Dropping this future signals `cancel`, which wakes the blocking
-        // call straight away.
+        // The wait blocks a thread, so it runs on tokio's blocking pool.
+        // Dropping this future signals `cancel`, which ends the blocking wait
+        // straight away on Windows and within 10 ms on Linux.
         let inner = self.inner().clone();
         let cancel = Arc::new(crate::sys::Cancel::new()?);
         let _cancel_on_drop = CancelOnDrop(Arc::clone(&cancel));

@@ -16,12 +16,18 @@ All notable changes to this project are documented here. The format follows
   another thread), buffer counts and `flush_hardware` work as on Windows. Any
   baud rate the adapter accepts can be used.
 - Linux: line settings, DTR, RTS, break, modem status and `wait_line_change`
-  through `LineControls`. The tokio stream returns `Unsupported` for now.
+  through `LineControls`.
+- Linux: the tokio stream, registered with tokio's reactor. Dropping it
+  closes the port at once.
 - Linux: `AutoHalfDuplex` uses the driver's RS-485 mode, including delays,
   inverted RTS and bus termination. Ports whose driver has no RS-485 mode
-  return `Unsupported`.
+  return `Unsupported`. Not yet tested on a port that has RS-485 mode.
 - Linux: `open` without permission says which group to join, instead of a
   plain "Permission denied".
+
+### Changed
+
+- The `tokio` feature needs tokio 1.53.3 or later, for `AsyncFd::register`.
 
 ## [0.1.0-alpha.4]
 

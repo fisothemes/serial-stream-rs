@@ -43,8 +43,10 @@ pub(crate) fn make_raw(termios: &mut termios2) {
     // Ignore the carrier-detect line, so a missing CD neither blocks the open
     // nor hangs up the port; and turn the receiver on.
     termios.c_cflag |= libc::CLOCAL | libc::CREAD;
-    // Reads never wait inside the driver; the streams wait with `poll`.
-    termios.c_cc[libc::VMIN] = 0;
+    // The descriptor is non-blocking, and the streams wait with `poll`. With
+    // VMIN 1, a read with nothing waiting fails with EAGAIN; with VMIN 0 it
+    // would return 0 bytes, which means the device hung up.
+    termios.c_cc[libc::VMIN] = 1;
     termios.c_cc[libc::VTIME] = 0;
 }
 
