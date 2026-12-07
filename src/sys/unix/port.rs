@@ -1,6 +1,7 @@
 //! An open port: its file descriptor, plus everything except reading and
 //! writing data.
 
+use super::icount::Counters;
 use super::termios;
 use crate::config::{Direction, DirectionKind, SerialConfig};
 use crate::sys::check;
@@ -10,7 +11,13 @@ use std::fs::OpenOptions;
 use std::io;
 use std::os::fd::{AsRawFd, OwnedFd, RawFd};
 use std::os::unix::fs::OpenOptionsExt;
-use std::time::Duration;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Mutex, PoisonError};
+use std::thread;
+use std::time::{Duration, Instant};
+
+/// How often a line-change wait checks the driver's counters.
+const LINE_POLL: Duration = Duration::from_millis(10);
 
 /// Opens and configures the port. The descriptor is non-blocking: the streams
 /// wait for it with `poll`.
@@ -18,8 +25,9 @@ pub(crate) fn open<P: AsRef<str>, D: Direction>(
     config: &SerialConfig<P, D>,
 ) -> io::Result<Port<OwnedFd>> {
     check_direction(config)?;
-    let port = Port {
+    let mut port = Port {
         io: open_exclusive(config.port().as_str())?,
+        line_events: Mutex::new(None),
     };
 
     let mut termios = termios::get(port.raw())?;
@@ -48,12 +56,20 @@ pub(crate) fn open<P: AsRef<str>, D: Direction>(
             continue;
         }
         match port.set_modem_lines(line, level) {
-            Err(err) if matches!(err.raw_os_error(), Some(libc::ENOTTY | libc::EINVAL)) => {}
+            Err(err) if err.kind() == io::ErrorKind::Unsupported => {}
             result => result?,
         }
     }
     // Drop anything the driver buffered before we opened the port, as pyserial does.
     port.purge(Purge::Both)?;
+    // Start watching line events now, so changes between two waits are seen by
+    // the next one, as on Windows. Best effort: a port with no modem lines
+    // still opens, and only `wait_line_change` fails on it.
+    let seen = port.line_state().ok();
+    *port
+        .line_events
+        .get_mut()
+        .unwrap_or_else(PoisonError::into_inner) = seen;
     Ok(port)
 }
 
@@ -75,6 +91,13 @@ fn open_exclusive(path: &str) -> io::Result<OwnedFd> {
         .map_err(|err| match err.raw_os_error() {
             // Another program opened it with TIOCEXCL, as we do below.
             Some(libc::EBUSY) => busy(),
+            Some(libc::EACCES) => io::Error::new(
+                io::ErrorKind::PermissionDenied,
+                format!(
+                    "no permission to open {path}; add your user to the group that owns it \
+                     (usually dialout), then log in again"
+                ),
+            ),
             _ => err,
         })?;
     let fd = OwnedFd::from(file);
@@ -112,20 +135,61 @@ fn check_direction<P: AsRef<str>, D: Direction>(config: &SerialConfig<P, D>) -> 
 #[derive(Debug)]
 pub(crate) struct Port<H> {
     io: H,
+    /// The line state the last wait returned, or the one at the open. Held
+    /// for the length of a wait, so a second wait queues behind the first, as
+    /// on Windows. `None` if it couldn't be read at the open.
+    line_events: Mutex<Option<LineState>>,
 }
 
-/// Ends a line-change wait from another task. Line-change waits aren't
-/// written for Linux yet, so there is nothing to end.
-pub(crate) struct Cancel;
+/// What a line-change wait compares.
+#[derive(Debug, Clone, Copy)]
+struct LineState {
+    /// The driver's event counts, if it keeps them.
+    counters: Option<Counters>,
+    lines: ModemStatus,
+}
 
-// Only the tokio stream cancels waits.
-#[cfg_attr(not(feature = "tokio"), allow(dead_code))]
-impl Cancel {
-    pub(crate) fn new() -> io::Result<Self> {
-        Ok(Self)
+impl LineState {
+    /// Whether a modem line changed or a break arrived since `earlier`.
+    ///
+    /// Counts catch a line that went up and back down between two checks,
+    /// but the PC UART driver only counts while hardware flow control is on
+    /// or carrier detect is watched, so the levels are compared as well.
+    fn changed_since(&self, earlier: &Self) -> bool {
+        self.lines != earlier.lines
+            || match (self.counters, earlier.counters) {
+                (Some(now), Some(before)) => now.changed_since(&before),
+                _ => false,
+            }
     }
 
-    pub(crate) fn signal(&self) {}
+    fn break_since(&self, earlier: &Self) -> bool {
+        match (self.counters, earlier.counters) {
+            (Some(now), Some(before)) => now.break_since(&before),
+            _ => false,
+        }
+    }
+}
+
+/// Ends a [`Port::wait_line_change`] from another thread. The wait checks it
+/// every 10 ms.
+pub(crate) struct Cancel(AtomicBool);
+
+impl Cancel {
+    // Only the tokio stream cancels waits.
+    #[cfg_attr(not(feature = "tokio"), allow(dead_code))]
+    pub(crate) fn new() -> io::Result<Self> {
+        Ok(Self(AtomicBool::new(false)))
+    }
+
+    #[cfg_attr(not(feature = "tokio"), allow(dead_code))]
+    pub(crate) fn signal(&self) {
+        self.0.store(true, Ordering::SeqCst);
+    }
+
+    fn is_signalled(&self) -> bool {
+        self.0.load(Ordering::SeqCst)
+    }
 }
 
 impl<H: AsRawFd> Port<H> {
@@ -210,7 +274,8 @@ impl<H: AsRawFd> Port<H> {
     pub(crate) fn modem_status(&self) -> io::Result<ModemStatus> {
         let mut bits: libc::c_int = 0;
         // SAFETY: the descriptor is open and `bits` is a valid out pointer.
-        check(unsafe { libc::ioctl(self.raw(), libc::TIOCMGET, &mut bits) })?;
+        check(unsafe { libc::ioctl(self.raw(), libc::TIOCMGET, &mut bits) })
+            .map_err(no_modem_lines)?;
         Ok(ModemStatus {
             cts: bits & libc::TIOCM_CTS != 0,
             dsr: bits & libc::TIOCM_DSR != 0,
@@ -219,12 +284,62 @@ impl<H: AsRawFd> Port<H> {
         })
     }
 
+    /// Waits until a modem line changed or a break arrived since the last
+    /// wait (or the open), then reads the current state.
+    ///
+    /// Linux can't wait for line changes with a timeout or be woken from
+    /// another thread, so this checks the lines every 10 ms.
+    ///
+    /// `timeout` ends the wait with `TimedOut`, and `cancel` ends it with
+    /// `Interrupted`.
     pub(crate) fn wait_line_change(
         &self,
-        _timeout: Option<Duration>,
-        _cancel: Option<&Cancel>,
+        timeout: Option<Duration>,
+        cancel: Option<&Cancel>,
     ) -> io::Result<LineChange> {
-        Err(not_yet("waiting for line changes"))
+        let mut seen = self
+            .line_events
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        let deadline = timeout.map(|timeout| Instant::now() + timeout);
+        loop {
+            let now = self.line_state()?;
+            match *seen {
+                Some(before) if now.changed_since(&before) => {
+                    *seen = Some(now);
+                    return Ok(LineChange {
+                        modem_status: now.lines,
+                        break_received: now.break_since(&before),
+                    });
+                }
+                Some(_) => {}
+                // The open couldn't read the counts; start from here.
+                None => *seen = Some(now),
+            }
+
+            if cancel.is_some_and(Cancel::is_signalled) {
+                return Err(io::ErrorKind::Interrupted.into());
+            }
+            let pause = match deadline {
+                None => LINE_POLL,
+                Some(deadline) => {
+                    let left = deadline.saturating_duration_since(Instant::now());
+                    if left.is_zero() {
+                        return Err(io::ErrorKind::TimedOut.into());
+                    }
+                    left.min(LINE_POLL)
+                }
+            };
+            thread::sleep(pause);
+        }
+    }
+
+    /// The lines, plus the driver's event counts if it keeps them.
+    fn line_state(&self) -> io::Result<LineState> {
+        Ok(LineState {
+            counters: Counters::read(self.raw()).ok(),
+            lines: self.modem_status()?,
+        })
     }
 
     /// Raises or lowers the modem output lines in `mask`.
@@ -235,8 +350,18 @@ impl<H: AsRawFd> Port<H> {
             libc::TIOCMBIC
         };
         // SAFETY: the descriptor is open and `mask` is valid for the call.
-        check(unsafe { libc::ioctl(self.raw(), request, &mask) })?;
+        check(unsafe { libc::ioctl(self.raw(), request, &mask) }).map_err(no_modem_lines)?;
         Ok(())
+    }
+}
+
+/// Pseudo-terminals, such as socat's virtual pairs, refuse modem-line calls.
+fn no_modem_lines(err: io::Error) -> io::Error {
+    match err.raw_os_error() {
+        Some(libc::ENOTTY | libc::EINVAL) => {
+            io::Error::new(io::ErrorKind::Unsupported, "this port has no modem lines")
+        }
+        _ => err,
     }
 }
 

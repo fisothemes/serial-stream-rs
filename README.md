@@ -313,13 +313,15 @@ A stream that works on any runtime may come in a later release.
 
 ### Linux
 
-In progress. Working so far: `available_ports` (from sysfs, with USB details), the blocking stream (read, write, timeouts, purge, buffer counts, `flush_hardware`), line settings, DTR, RTS, break and modem status. Not yet: the tokio stream, `wait_line_change` and RS-485 mode (`AutoHalfDuplex`), which return `ErrorKind::Unsupported`.
+In progress. Working so far: `available_ports` (from sysfs, with USB details), the blocking stream (read, write, timeouts, purge, buffer counts, `flush_hardware`), line settings, DTR, RTS, break, modem status and `wait_line_change`. Not yet: the tokio stream and RS-485 mode (`AutoHalfDuplex`), which return `ErrorKind::Unsupported`.
 
 - Your user needs to be in the `dialout` group to open serial ports: `sudo usermod -aG dialout $USER`, then log in again. Without it, `open` fails with `ErrorKind::PermissionDenied`.
 - A port opens once at a time, as on Windows. A second `open` fails with `ErrorKind::PermissionDenied`, but root can still open a port that's in use.
 - Changing a setting leaves DTR and RTS alone.
+- `wait_line_change` checks the lines every 10 ms, so it reports a change up to 10 ms after it happens. USB adapter drivers count every change, so even a short pulse is reported. Built-in PC-style UARTs (`ttyS`) only count while hardware flow control is on, so without it a pulse shorter than 10 ms can be missed.
 - Linux has no 1.5 stop bits setting, so `StopBits::OnePointFive` returns `ErrorKind::Unsupported`.
 - Pseudo-terminals, such as a virtual pair made with `socat`, open and carry data, but have no modem lines or parity.
+- In a virtual machine, a USB adapter passed through to the guest may never report line changes: the status messages it sends don't arrive, so the modem lines keep the levels they had when the port opened. Data still flows. A serial port the VM emulates, backed by a COM port on the host, passes the lines through.
 
 ## Testing
 

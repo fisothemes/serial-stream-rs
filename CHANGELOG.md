@@ -15,9 +15,11 @@ All notable changes to this project are documented here. The format follows
   time; read, write, timeouts, purge (which wakes a read or write blocked on
   another thread), buffer counts and `flush_hardware` work as on Windows. Any
   baud rate the adapter accepts can be used.
-- Linux: line settings, DTR, RTS, break and modem status through
-  `LineControls`. `wait_line_change`, RS-485 mode and the tokio stream return
+- Linux: line settings, DTR, RTS, break, modem status and `wait_line_change`
+  through `LineControls`. RS-485 mode and the tokio stream return
   `Unsupported` for now.
+- Linux: `open` without permission says which group to join, instead of a
+  plain "Permission denied".
 
 ## [0.1.0-alpha.4]
 

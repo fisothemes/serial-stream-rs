@@ -3,6 +3,7 @@
 //! Most of it is plain POSIX that macOS and the BSDs share; `termios2` (any
 //! baud rate) and sysfs (port listing) are Linux-only.
 
+mod icount;
 mod port;
 mod sysfs;
 mod termios;
