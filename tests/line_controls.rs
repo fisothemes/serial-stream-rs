@@ -230,7 +230,16 @@ fn mode_change_works_once_copies_are_gone() {
         let _copy = bus.line_controls().clone();
     }
 
-    let auto = bus.try_into_auto().unwrap();
+    let auto = match bus.try_into_auto() {
+        Ok(auto) => auto,
+        // On Linux, only some UART drivers have an RS-485 mode; PC UARTs and
+        // most USB adapters don't.
+        Err(err) if err.kind() == ErrorKind::Unsupported => {
+            eprintln!("skipped: {a} has no RS-485 mode ({err})");
+            return;
+        }
+        Err(err) => panic!("{err}"),
+    };
     let manual = auto.try_into_manual().unwrap();
     manual.line_controls().set_rts(true).unwrap();
 }

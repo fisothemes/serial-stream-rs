@@ -2,11 +2,11 @@
 //! writing data.
 
 use super::icount::Counters;
-use super::termios;
+use super::{rs485, termios};
 use crate::config::{Direction, DirectionKind, SerialConfig};
 use crate::sys::check;
 use crate::sys::{LineSettings, Setting};
-use crate::{FlowControl, LineChange, ModemStatus, Purge};
+use crate::{AutoHalfDuplex, FlowControl, LineChange, ModemStatus, Purge};
 use std::fs::OpenOptions;
 use std::io;
 use std::os::fd::{AsRawFd, OwnedFd, RawFd};
@@ -46,19 +46,26 @@ pub(crate) fn open<P: AsRef<str>, D: Direction>(
     // Opening raises DTR and RTS; lower whichever the config wants low.
     // Pseudo-terminals, such as socat's virtual pairs, have no modem lines and
     // refuse; carry on without them, as pyserial does.
-    let hardware_flow = config.flow_control() == FlowControl::Hardware;
+    // Hardware flow control and RS-485 mode drive RTS themselves.
+    let auto_half = match config.mode().kind() {
+        DirectionKind::AutoHalf(settings) => Some(settings),
+        _ => None,
+    };
+    let rts_is_driven = config.flow_control() == FlowControl::Hardware || auto_half.is_some();
     for (line, level) in [
         (libc::TIOCM_DTR, config.dtr()),
         (libc::TIOCM_RTS, config.rts()),
     ] {
-        // Hardware flow control drives RTS itself.
-        if line == libc::TIOCM_RTS && hardware_flow {
+        if line == libc::TIOCM_RTS && rts_is_driven {
             continue;
         }
         match port.set_modem_lines(line, level) {
             Err(err) if err.kind() == io::ErrorKind::Unsupported => {}
             result => result?,
         }
+    }
+    if let Some(settings) = auto_half {
+        rs485::enable(port.raw(), settings)?;
     }
     // Drop anything the driver buffered before we opened the port, as pyserial does.
     port.purge(Purge::Both)?;
@@ -126,8 +133,7 @@ fn check_direction<P: AsRef<str>, D: Direction>(config: &SerialConfig<P, D>) -> 
             io::ErrorKind::InvalidInput,
             "hardware flow control uses RTS, so it can't be combined with half-duplex mode",
         )),
-        DirectionKind::Half => Ok(()),
-        DirectionKind::AutoHalf(_) => Err(not_yet("RS-485 mode")),
+        DirectionKind::Half | DirectionKind::AutoHalf(_) => Ok(()),
     }
 }
 
@@ -256,12 +262,19 @@ impl<H: AsRawFd> Port<H> {
         self.set_modem_lines(libc::TIOCM_RTS, level)
     }
 
+    /// Hands RTS to the driver's RS-485 mode, with the default settings: no
+    /// delays, RTS high while sending.
     pub(crate) fn enable_auto_rts(&self) -> io::Result<()> {
-        Err(not_yet("RS-485 mode"))
+        rs485::enable(self.raw(), &AutoHalfDuplex::default())
     }
 
+    /// Takes RTS back from the driver, starting low.
     pub(crate) fn disable_auto_rts(&self) -> io::Result<()> {
-        Err(not_yet("RS-485 mode"))
+        rs485::disable(self.raw())?;
+        match self.set_modem_lines(libc::TIOCM_RTS, false) {
+            Err(err) if err.kind() == io::ErrorKind::Unsupported => Ok(()),
+            result => result,
+        }
     }
 
     pub(crate) fn set_break(&self, on: bool) -> io::Result<()> {
@@ -363,12 +376,4 @@ fn no_modem_lines(err: io::Error) -> io::Error {
         }
         _ => err,
     }
-}
-
-/// For features the Linux backend doesn't have yet.
-fn not_yet(what: &str) -> io::Error {
-    io::Error::new(
-        io::ErrorKind::Unsupported,
-        format!("{what} is not supported on Linux yet"),
-    )
 }

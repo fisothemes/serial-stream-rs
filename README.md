@@ -196,7 +196,7 @@ fn main() -> Result<()> {
     // The port is not dropped; it moved into `AutoHalfDuplex`.
     let mut auto_bus = bus.try_into_auto()?;
 
-    // (On Linux you'll be able to set RS-485 delays in the config beforehand.
+    // (On Linux you can set RS-485 delays in the config beforehand.
     // Windows only supports the defaults.)
     // let auto_config = SerialConfig::new("COM3")
     //     .into_half_duplex().into_auto()
@@ -313,11 +313,12 @@ A stream that works on any runtime may come in a later release.
 
 ### Linux
 
-In progress. Working so far: `available_ports` (from sysfs, with USB details), the blocking stream (read, write, timeouts, purge, buffer counts, `flush_hardware`), line settings, DTR, RTS, break, modem status and `wait_line_change`. Not yet: the tokio stream and RS-485 mode (`AutoHalfDuplex`), which return `ErrorKind::Unsupported`.
+In progress. Working so far: `available_ports` (from sysfs, with USB details), the blocking stream (read, write, timeouts, purge, buffer counts, `flush_hardware`), line settings, DTR, RTS, break, modem status, `wait_line_change` and RS-485 mode. Not yet: the tokio stream, which returns `ErrorKind::Unsupported`.
 
 - Your user needs to be in the `dialout` group to open serial ports: `sudo usermod -aG dialout $USER`, then log in again. Without it, `open` fails with `ErrorKind::PermissionDenied`.
 - A port opens once at a time, as on Windows. A second `open` fails with `ErrorKind::PermissionDenied`, but root can still open a port that's in use.
 - Changing a setting leaves DTR and RTS alone.
+- `AutoHalfDuplex` uses the driver's RS-485 mode, with every setting: delays, inverted RTS and bus termination. Only some UART drivers have it, mostly on embedded boards; on a port without it, `open` and `try_into_auto` return `ErrorKind::Unsupported`. USB adapters with an RS-485 transceiver usually switch direction in their own hardware, so open them as `FullDuplex`.
 - `wait_line_change` checks the lines every 10 ms, so it reports a change up to 10 ms after it happens. USB adapter drivers count every change, so even a short pulse is reported. Built-in PC-style UARTs (`ttyS`) only count while hardware flow control is on, so without it a pulse shorter than 10 ms can be missed.
 - Linux has no 1.5 stop bits setting, so `StopBits::OnePointFive` returns `ErrorKind::Unsupported`.
 - Pseudo-terminals, such as a virtual pair made with `socat`, open and carry data, but have no modem lines or parity.

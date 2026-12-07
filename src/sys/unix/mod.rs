@@ -5,6 +5,7 @@
 
 mod icount;
 mod port;
+mod rs485;
 mod sysfs;
 mod termios;
 

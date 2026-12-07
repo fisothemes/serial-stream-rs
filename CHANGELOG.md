@@ -16,8 +16,10 @@ All notable changes to this project are documented here. The format follows
   another thread), buffer counts and `flush_hardware` work as on Windows. Any
   baud rate the adapter accepts can be used.
 - Linux: line settings, DTR, RTS, break, modem status and `wait_line_change`
-  through `LineControls`. RS-485 mode and the tokio stream return
-  `Unsupported` for now.
+  through `LineControls`. The tokio stream returns `Unsupported` for now.
+- Linux: `AutoHalfDuplex` uses the driver's RS-485 mode, including delays,
+  inverted RTS and bus termination. Ports whose driver has no RS-485 mode
+  return `Unsupported`.
 - Linux: `open` without permission says which group to join, instead of a
   plain "Permission denied".
 
