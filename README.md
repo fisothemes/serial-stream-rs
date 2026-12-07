@@ -13,7 +13,7 @@ A simple, ergonomic, idiomatic Rust serial port library. Serial ports behave lik
 
 ```toml
 [dependencies]
-serial-stream = "0.1.0-alpha.4"
+serial-stream = "0.1.0-alpha.5"
 ```
 
 ### Features
@@ -263,7 +263,7 @@ Enable the `tokio` feature to get `serial_stream::tokio`, which mirrors the bloc
 
 ```toml
 [dependencies]
-serial-stream = { version = "0.1.0-alpha.4", features = ["tokio"] }
+serial-stream = { version = "0.1.0-alpha.5", features = ["tokio"] }
 ```
 
 ```rust,ignore
@@ -333,6 +333,13 @@ $env:SERIAL_STREAM_TEST_PORTS = "COM10,COM11"
 cargo test --features tokio
 ```
 
+On Linux, use two USB adapters joined by a null-modem cable, or two serial ports in a virtual machine backed by a com0com pair on the host:
+
+```sh
+export SERIAL_STREAM_TEST_PORTS=/dev/ttyUSB0,/dev/ttyUSB1
+cargo test --features tokio
+```
+
 Without the variable the loopback tests skip themselves.
 
 ## Examples
@@ -343,6 +350,8 @@ The [`examples`](https://github.com/fisothemes/serial-stream-rs/tree/master/exam
 cargo run --example 04_purge_interrupt -- COM3 COM6
 cargo run --example 11_tokio_split --features tokio -- COM3 COM6
 ```
+
+On Linux, pass device paths instead, such as `-- /dev/ttyUSB0 /dev/ttyUSB1`.
 
 For a transparent relay between two ports, the core of a serial gateway, see `14_tokio_relay`. It copies bytes both ways, mirrors DTR, RTS and breaks, and taps the traffic without slowing it.
 
