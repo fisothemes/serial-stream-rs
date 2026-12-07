@@ -1,5 +1,5 @@
-//! Placeholder until the Unix backend exists. `open` always fails, so the
-//! other methods can never be reached.
+//! Placeholder until the async Unix backend exists. `open` always fails, so
+//! the other methods can never be reached.
 
 use crate::Purge;
 use crate::config::{Direction, SerialConfig};
@@ -13,7 +13,7 @@ pub(crate) struct InnerStream(Infallible);
 
 #[allow(clippy::unused_self, clippy::unused_async)]
 impl InnerStream {
-    pub(crate) fn port(&self) -> &crate::sys::Port {
+    pub(crate) fn port(&self) -> &crate::sys::Port<std::os::fd::OwnedFd> {
         match self.0 {}
     }
 
@@ -22,7 +22,10 @@ impl InnerStream {
     }
 
     pub(crate) fn open<P: AsRef<str>, D: Direction>(_: &SerialConfig<P, D>) -> io::Result<Self> {
-        Err(crate::sys::unsupported())
+        Err(io::Error::new(
+            io::ErrorKind::Unsupported,
+            "the tokio stream is not supported on this operating system yet",
+        ))
     }
 
     pub(crate) fn poll_read(

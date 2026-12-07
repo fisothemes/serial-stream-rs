@@ -10,7 +10,14 @@ All notable changes to this project are documented here. The format follows
 
 - Linux: `available_ports` lists serial ports from sysfs, with vendor and
   product IDs, serial number, manufacturer, product name, USB location and
-  interface for USB adapters. Opening a port is not supported yet.
+  interface for USB adapters.
+- Linux: the blocking stream. `open` locks the port so it opens once at a
+  time; read, write, timeouts, purge (which wakes a read or write blocked on
+  another thread), buffer counts and `flush_hardware` work as on Windows. Any
+  baud rate the adapter accepts can be used.
+- Linux: line settings, DTR, RTS, break and modem status through
+  `LineControls`. `wait_line_change`, RS-485 mode and the tokio stream return
+  `Unsupported` for now.
 
 ## [0.1.0-alpha.4]
 

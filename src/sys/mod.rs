@@ -12,9 +12,19 @@ use std::time::Duration;
 mod device_id;
 
 #[cfg(unix)]
-mod unix;
+mod errno;
 #[cfg(unix)]
+pub(crate) use errno::*;
+
+#[cfg(target_os = "linux")]
+mod unix;
+#[cfg(target_os = "linux")]
 pub(crate) use unix::*;
+
+#[cfg(all(unix, not(target_os = "linux")))]
+mod unsupported;
+#[cfg(all(unix, not(target_os = "linux")))]
+pub(crate) use unsupported::*;
 
 #[cfg(windows)]
 mod windows;
@@ -22,7 +32,7 @@ mod windows;
 pub(crate) use windows::*;
 
 /// The line settings as the driver currently has them.
-#[cfg_attr(not(windows), allow(dead_code))] // only the Windows backend builds these so far
+#[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))] // only where no backend exists
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct LineSettings {
     pub(crate) baud_rate: BaudRate,
@@ -33,7 +43,7 @@ pub(crate) struct LineSettings {
 }
 
 /// One line setting to change on an open port.
-#[cfg_attr(not(windows), allow(dead_code))] // only the Windows backend reads these so far
+#[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))] // only where no backend exists
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum Setting {
     BaudRate(BaudRate),
@@ -43,7 +53,6 @@ pub(crate) enum Setting {
     FlowControl(FlowControl),
 }
 
-#[cfg_attr(not(windows), allow(dead_code))]
 /// Rejects a zero timeout, the same way `std::net::TcpStream` does.
 pub(crate) fn check_timeout(timeout: Option<Duration>) -> io::Result<()> {
     if timeout == Some(Duration::ZERO) {

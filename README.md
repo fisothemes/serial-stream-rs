@@ -7,7 +7,7 @@
 
 A simple, ergonomic, idiomatic Rust serial port library. Serial ports behave like `std::net::TcpStream`: open, read, write, split into halves, and interrupt a blocked reader from another thread. Blocking and tokio streams share the same API.
 
-> **Alpha:** Windows only for now. On Linux, `open` returns `ErrorKind::Unsupported` until the backend lands. APIs may change between alpha releases.
+> **Alpha:** Windows is complete. Linux has the blocking stream and most line controls; the rest is in progress (see [Linux](#linux)). APIs may change between alpha releases.
 
 ## Installation
 
@@ -313,7 +313,13 @@ A stream that works on any runtime may come in a later release.
 
 ### Linux
 
-In progress. `available_ports` lists ports from sysfs, with USB details for USB adapters. `open` still returns `ErrorKind::Unsupported`.
+In progress. Working so far: `available_ports` (from sysfs, with USB details), the blocking stream (read, write, timeouts, purge, buffer counts, `flush_hardware`), line settings, DTR, RTS, break and modem status. Not yet: the tokio stream, `wait_line_change` and RS-485 mode (`AutoHalfDuplex`), which return `ErrorKind::Unsupported`.
+
+- Your user needs to be in the `dialout` group to open serial ports: `sudo usermod -aG dialout $USER`, then log in again. Without it, `open` fails with `ErrorKind::PermissionDenied`.
+- A port opens once at a time, as on Windows. A second `open` fails with `ErrorKind::PermissionDenied`, but root can still open a port that's in use.
+- Changing a setting leaves DTR and RTS alone.
+- Linux has no 1.5 stop bits setting, so `StopBits::OnePointFive` returns `ErrorKind::Unsupported`.
+- Pseudo-terminals, such as a virtual pair made with `socat`, open and carry data, but have no modem lines or parity.
 
 ## Testing
 
