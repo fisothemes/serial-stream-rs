@@ -42,6 +42,7 @@ pub(crate) fn open<P: AsRef<str>, D: Direction>(
     read_timeout: Option<Duration>,
     write_timeout: Option<Duration>,
 ) -> io::Result<Port<OwnedHandle>> {
+    crate::sys::check_config(config)?;
     let rts = initial_rts_control(config)?;
     let handle = create_file(config.port().as_str())?;
 

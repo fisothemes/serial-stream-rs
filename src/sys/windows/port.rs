@@ -265,6 +265,9 @@ impl<H: AsRawHandle> Port<H> {
         }
 
         let mut errors = 0;
+        // `bytes_to_read` and `bytes_to_write` also clear CE_BREAK, so the flag
+        // can be gone by now. The queued EV_BREAK event is what this relies
+        // on; the flag only covers drivers that set it without the event.
         // SAFETY: `handle` is live; a null COMSTAT pointer is allowed.
         check(unsafe { ClearCommError(handle, &mut errors, ptr::null_mut()) })?;
         Ok(LineChange {

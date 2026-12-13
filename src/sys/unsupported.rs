@@ -13,8 +13,10 @@ use std::os::fd::RawFd;
 use std::time::Duration;
 
 pub(crate) fn open<P: AsRef<str>, D: Direction>(
-    _: &SerialConfig<P, D>,
+    config: &SerialConfig<P, D>,
 ) -> io::Result<Port<std::os::fd::OwnedFd>> {
+    // Same order as the real backends, so a bad config fails the same way.
+    crate::sys::check_config(config)?;
     Err(unsupported())
 }
 

@@ -21,6 +21,13 @@ impl<D: Direction> LineControls<D> {
     ///
     /// The OS allows one wait per port at a time, so a second wait, from
     /// another clone or task, starts once the first one ends.
+    ///
+    /// The wait runs on tokio's blocking pool and holds a copy of the port
+    /// until it notices the cancel: about a millisecond on Windows, up to
+    /// 10 ms on Linux. A `try_into_auto` or `try_into_manual` straight after
+    /// dropping a wait can fail with
+    /// [`ErrorKind::ResourceBusy`](io::ErrorKind::ResourceBusy); retry after a
+    /// short sleep.
     pub async fn wait_line_change(&self) -> io::Result<LineChange> {
         // The wait blocks a thread, so it runs on tokio's blocking pool.
         // Dropping this future signals `cancel`, which ends the blocking wait

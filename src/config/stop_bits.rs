@@ -3,6 +3,11 @@ use std::io;
 use std::str::FromStr;
 
 /// Number of stop bits after each character. The default is one.
+///
+/// 1.5 stop bits only goes with 5 data bits, and 2 stop bits with 6, 7 or 8:
+/// a UART asked for 2 stop bits with 5 data bits sends 1.5. Other pairs fail
+/// with [`ErrorKind::InvalidInput`](io::ErrorKind::InvalidInput) when the port
+/// opens or the setting changes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
@@ -10,9 +15,9 @@ pub enum StopBits {
     /// 1 stop bit.
     #[default]
     One,
-    /// 1.5 stop bits. Usually only valid with 5 data bits.
+    /// 1.5 stop bits. Only with 5 data bits.
     OnePointFive,
-    /// 2 stop bits.
+    /// 2 stop bits. Not with 5 data bits.
     Two,
 }
 

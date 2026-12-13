@@ -33,6 +33,9 @@ impl WriteHalf {
     }
 
     /// Blocks until the driver has sent everything written so far.
+    ///
+    /// Through a `BufWriter`, call `flush()` first so the buffered bytes reach
+    /// the driver, then `get_mut().flush_hardware()`.
     pub fn flush_hardware(&mut self) -> io::Result<()> {
         self.inner().flush_hardware()
     }

@@ -57,6 +57,8 @@ impl InnerStream {
             return Ok(0);
         }
         let len = clamp_len(buf.len());
+        // Read once, as on Unix: a timeout change applies from the next read.
+        let timed = self.read_timeout().is_some();
         loop {
             // SAFETY: `buf` stays borrowed until `overlapped_io` has waited for completion.
             let n = unsafe {
@@ -69,7 +71,7 @@ impl InnerStream {
             }
             // Zero bytes means the COMMTIMEOUTS read timeout expired. With no
             // timeout set, that's the 49.7-day cap, so wait again.
-            if self.read_timeout().is_some() {
+            if timed {
                 return Err(io::ErrorKind::TimedOut.into());
             }
         }

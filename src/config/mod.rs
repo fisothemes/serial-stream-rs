@@ -8,7 +8,8 @@ mod port;
 mod serde_millis;
 mod stop_bits;
 
-#[cfg_attr(not(windows), allow(unused_imports))]
+// Only systems with a backend read the direction kind.
+#[cfg_attr(not(any(windows, target_os = "linux")), allow(unused_imports))]
 pub(crate) use direction::{Direction, DirectionKind};
 use std::io;
 use std::time::Duration;
@@ -101,7 +102,8 @@ fn high() -> bool {
 
 #[allow(private_bounds)]
 impl<P: AsRef<str>, D: Direction> SerialConfig<P, D> {
-    /// Sets the line speed.
+    /// Sets the line speed. `open` rejects 0 with
+    /// [`ErrorKind::InvalidInput`](io::ErrorKind::InvalidInput).
     #[must_use]
     pub fn with_baud_rate(mut self, value: BaudRate) -> Self {
         self.baud_rate = value;
@@ -122,14 +124,17 @@ impl<P: AsRef<str>, D: Direction> SerialConfig<P, D> {
         self
     }
 
-    /// Sets the number of stop bits.
+    /// Sets the number of stop bits. See [`StopBits`] for which go with which
+    /// data bits; `open` checks the pair.
     #[must_use]
     pub fn with_stop_bits(mut self, value: StopBits) -> Self {
         self.stop_bits = value;
         self
     }
 
-    /// Sets the flow control. [`FlowControl::Hardware`] can't be combined with half-duplex modes.
+    /// Sets the flow control. [`FlowControl::Hardware`] can't be combined with
+    /// half-duplex modes: `open` returns
+    /// [`ErrorKind::InvalidInput`](io::ErrorKind::InvalidInput) for that pair.
     #[must_use]
     pub fn with_flow_control(mut self, value: FlowControl) -> Self {
         self.flow_control = value;
@@ -231,6 +236,13 @@ impl<P: AsRef<str>> SerialConfig<P, FullDuplex> {
             rts: self.rts,
             mode: HalfDuplex,
         }
+    }
+
+    /// Switches to automatic half-duplex (RS-485) mode with default RS-485
+    /// settings, keeping every other setting.
+    #[must_use]
+    pub fn into_auto(self) -> SerialConfig<P, AutoHalfDuplex> {
+        self.into_half_duplex().into_auto()
     }
 }
 

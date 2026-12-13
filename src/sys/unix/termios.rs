@@ -79,15 +79,11 @@ pub(crate) fn set(termios: &mut termios2, setting: Setting) -> io::Result<()> {
                 Parity::Space => libc::PARENB | libc::CMSPAR,
             };
         }
+        // With 5 data bits, the "two stop bits" flag sends 1.5. The caller has
+        // already checked the pair, so 1.5 here always comes with 5 data bits.
         Setting::StopBits(stop_bits) => match stop_bits {
             StopBits::One => termios.c_cflag &= !libc::CSTOPB,
-            StopBits::Two => termios.c_cflag |= libc::CSTOPB,
-            StopBits::OnePointFive => {
-                return Err(io::Error::new(
-                    io::ErrorKind::Unsupported,
-                    "Linux has no setting for 1.5 stop bits",
-                ));
-            }
+            StopBits::Two | StopBits::OnePointFive => termios.c_cflag |= libc::CSTOPB,
         },
         Setting::FlowControl(flow) => {
             termios.c_cflag &= !libc::CRTSCTS;
@@ -124,10 +120,10 @@ pub(crate) fn read(termios: &termios2) -> io::Result<LineSettings> {
             (true, false) => Parity::Space,
         }
     };
-    let stop_bits = if cflag & libc::CSTOPB == 0 {
-        StopBits::One
-    } else {
-        StopBits::Two
+    let stop_bits = match (cflag & libc::CSTOPB != 0, data_bits) {
+        (false, _) => StopBits::One,
+        (true, DataBits::Five) => StopBits::OnePointFive,
+        (true, _) => StopBits::Two,
     };
     let flow_control = if hardware_flow(termios) {
         FlowControl::Hardware

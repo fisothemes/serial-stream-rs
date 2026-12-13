@@ -65,7 +65,9 @@ impl<D: Direction> SerialStream<D> {
 
     /// Sets how long a read waits for the first byte. `None`, the default,
     /// waits forever. A zero duration is rejected. A read that times out
-    /// returns [`ErrorKind::TimedOut`](io::ErrorKind::TimedOut).
+    /// returns [`ErrorKind::TimedOut`](io::ErrorKind::TimedOut) on every
+    /// platform; `TcpStream` returns `WouldBlock` on Unix. The change applies
+    /// from the next read, not to one already waiting.
     ///
     /// The timeout applies to each `read` call, not to a whole message.
     /// `read_exact` calls `read` until the buffer is full, so it can take
@@ -77,7 +79,10 @@ impl<D: Direction> SerialStream<D> {
     }
 
     /// Sets how long a write may take. `None`, the default, waits forever. A
-    /// zero duration is rejected.
+    /// zero duration is rejected. A write that times out before sending
+    /// anything returns [`ErrorKind::TimedOut`](io::ErrorKind::TimedOut); one
+    /// that sent part of the buffer returns the count sent. The change applies
+    /// from the next write.
     ///
     /// A write waits while nothing takes the data: with hardware flow control
     /// while the other end holds CTS low, or on a virtual port pair whose other
@@ -109,6 +114,9 @@ impl<D: Direction> SerialStream<D> {
     /// Blocks until the driver has sent everything written so far.
     ///
     /// Some USB adapters report this before the last bit has left the wire.
+    ///
+    /// Through a `BufWriter`, call `flush()` first so the buffered bytes reach
+    /// the driver, then `get_mut().flush_hardware()`.
     pub fn flush_hardware(&mut self) -> io::Result<()> {
         self.inner().flush_hardware()
     }

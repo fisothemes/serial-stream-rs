@@ -6,6 +6,8 @@ use std::str::FromStr;
 ///
 /// The constants cover the common rates. Use [`BaudRate::new`] or `From<u32>`
 /// for any other rate; whether the adapter accepts it is up to the driver.
+/// 0 is never accepted: opening a port or changing its speed to 0 fails with
+/// [`ErrorKind::InvalidInput`](io::ErrorKind::InvalidInput).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(transparent))]

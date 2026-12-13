@@ -38,9 +38,17 @@ impl<T: AsRef<str>> From<T> for Port<T> {
 }
 
 impl Port<&str> {
-    /// Copies the name into an owned `Port<String>`.
-    pub fn to_owned(&self) -> Port<String> {
-        Port(self.0.to_string())
+    /// Copies the name into an owned `Port<String>`, as
+    /// [`Cow::into_owned`](std::borrow::Cow::into_owned) does. `.into()` works
+    /// too.
+    pub fn into_owned(self) -> Port<String> {
+        Port(self.0.to_owned())
+    }
+}
+
+impl From<Port<&str>> for Port<String> {
+    fn from(port: Port<&str>) -> Self {
+        port.into_owned()
     }
 }
 

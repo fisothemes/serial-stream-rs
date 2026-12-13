@@ -6,6 +6,36 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `SerialConfig<P, FullDuplex>::into_auto`, so a full-duplex config can go
+  straight to RS-485 mode like the other direction changes.
+- `From<Port<&str>> for Port<String>`.
+- Linux: 1.5 stop bits, with 5 data bits.
+
+### Changed
+
+- A baud rate of 0 fails with `InvalidInput` at `open` and in
+  `set_baud_rate`, on every platform. Linux treats 0 as "hang up".
+- Stop bits are checked against data bits at `open` and when either changes:
+  1.5 stop bits needs 5 data bits, and 5 data bits can't have 2 stop bits.
+  Both fail with `InvalidInput` on every platform, before the driver sees
+  them.
+- `DataBits` variants are declared from `Five` to `Eight`, so the derived
+  ordering follows the number of bits. `Eight` is still the default.
+- `Port::to_owned` is renamed `into_owned`. The old name hid the standard
+  `ToOwned::to_owned`, which returns a `Port<&str>`.
+- Windows: a read timeout changed during a read applies from the next read,
+  as on Linux.
+
+### Documentation
+
+- The tokio stream: `purge` doesn't stop a write still waiting to be
+  accepted (drop its future instead); `shutdown` only flushes; a mode switch
+  right after dropping a line wait can briefly fail with `ResourceBusy`.
+- Write timeouts name their error kind; `flush_hardware` explains how to use
+  it through a `BufWriter`.
+
 ## [0.1.0-alpha.5]
 
 ### Added

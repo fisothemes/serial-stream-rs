@@ -90,6 +90,10 @@ impl InnerStream {
     /// mio copies every write into its own buffer and returns at once, and its
     /// own `flush` does nothing. An empty write only succeeds once no write is
     /// in flight, so that's what this waits for.
+    ///
+    /// This relies on mio marking the pipe writable again when its background
+    /// write completes. Checked on hardware with mio 1.2.5; recheck the
+    /// flush tests after a mio upgrade.
     pub(crate) fn poll_flush(&self, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
         loop {
             ready!(self.port.io().poll_write_ready(cx))?;

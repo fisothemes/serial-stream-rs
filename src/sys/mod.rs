@@ -32,7 +32,6 @@ mod windows;
 pub(crate) use windows::*;
 
 /// The line settings as the driver currently has them.
-#[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))] // only where no backend exists
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct LineSettings {
     pub(crate) baud_rate: BaudRate,
@@ -51,6 +50,37 @@ pub(crate) enum Setting {
     Parity(Parity),
     StopBits(StopBits),
     FlowControl(FlowControl),
+}
+
+/// Rejects what no port accepts, before the driver sees it, so every platform
+/// fails the same way.
+pub(crate) fn check_config<P: AsRef<str>, D: crate::config::Direction>(
+    config: &crate::SerialConfig<P, D>,
+) -> io::Result<()> {
+    check_baud_rate(config.baud_rate())?;
+    check_stop_bits(config.data_bits(), config.stop_bits())
+}
+
+/// A baud rate of 0 means "hang up" to Linux, which drops DTR.
+pub(crate) fn check_baud_rate(baud_rate: BaudRate) -> io::Result<()> {
+    if baud_rate.as_u32() == 0 {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "the baud rate can't be 0",
+        ));
+    }
+    Ok(())
+}
+
+/// 1.5 stop bits only exists with 5 data bits, and 2 stop bits doesn't: a UART
+/// sends 1.5 when asked for 2 with 5 data bits.
+pub(crate) fn check_stop_bits(data_bits: DataBits, stop_bits: StopBits) -> io::Result<()> {
+    let reason = match (data_bits, stop_bits) {
+        (DataBits::Five, StopBits::Two) => "5 data bits can't have 2 stop bits; use 1.5",
+        (DataBits::Five, _) | (_, StopBits::One | StopBits::Two) => return Ok(()),
+        (_, StopBits::OnePointFive) => "1.5 stop bits needs 5 data bits",
+    };
+    Err(io::Error::new(io::ErrorKind::InvalidInput, reason))
 }
 
 /// Rejects a zero timeout, the same way `std::net::TcpStream` does.

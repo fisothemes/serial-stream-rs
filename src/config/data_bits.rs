@@ -9,15 +9,15 @@ use std::str::FromStr;
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(into = "u8", try_from = "u8"))]
 pub enum DataBits {
+    /// 5 data bits.
+    Five,
+    /// 6 data bits.
+    Six,
+    /// 7 data bits.
+    Seven,
     /// 8 data bits.
     #[default]
     Eight,
-    /// 7 data bits.
-    Seven,
-    /// 6 data bits.
-    Six,
-    /// 5 data bits.
-    Five,
 }
 
 impl From<DataBits> for u8 {

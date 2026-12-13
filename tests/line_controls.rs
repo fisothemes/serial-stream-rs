@@ -92,6 +92,33 @@ fn settings_read_back() {
 }
 
 #[test]
+fn invalid_settings_are_refused_and_change_nothing() {
+    let (_lock, (a, _b)) = require_ports!();
+    let stream = SerialStream::open(&a).unwrap();
+    let controls = stream.line_controls();
+
+    let err = controls.set_baud_rate(BaudRate::new(0)).unwrap_err();
+    assert_eq!(err.kind(), ErrorKind::InvalidInput);
+    let err = controls.set_stop_bits(StopBits::OnePointFive).unwrap_err();
+    assert_eq!(
+        err.kind(),
+        ErrorKind::InvalidInput,
+        "1.5 stop bits with 8 data bits"
+    );
+    controls.set_stop_bits(StopBits::Two).unwrap();
+    let err = controls.set_data_bits(DataBits::Five).unwrap_err();
+    assert_eq!(
+        err.kind(),
+        ErrorKind::InvalidInput,
+        "5 data bits with 2 stop bits"
+    );
+
+    assert_eq!(controls.baud_rate().unwrap(), BaudRate::B9600);
+    assert_eq!(controls.data_bits().unwrap(), DataBits::Eight);
+    assert_eq!(controls.stop_bits().unwrap(), StopBits::Two);
+}
+
+#[test]
 fn data_flows_after_a_baud_change() {
     let (_lock, (a, b)) = require_ports!();
     let mut tx = SerialStream::open(&a).unwrap();

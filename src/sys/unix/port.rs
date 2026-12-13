@@ -24,6 +24,7 @@ const LINE_POLL: Duration = Duration::from_millis(10);
 pub(crate) fn open<P: AsRef<str>, D: Direction>(
     config: &SerialConfig<P, D>,
 ) -> io::Result<Port<OwnedFd>> {
+    crate::sys::check_config(config)?;
     check_direction(config)?;
     let mut port = Port {
         io: open_exclusive(config.port().as_str())?,

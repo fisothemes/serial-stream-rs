@@ -95,8 +95,10 @@ macro_rules! define_line_controls {
                 Ok(self.settings()?.baud_rate)
             }
 
-            /// Changes the line speed without closing the port.
+            /// Changes the line speed without closing the port. 0 is rejected with
+            /// [`ErrorKind::InvalidInput`](std::io::ErrorKind::InvalidInput).
             pub fn set_baud_rate(&self, baud_rate: crate::BaudRate) -> std::io::Result<()> {
+                crate::sys::check_baud_rate(baud_rate)?;
                 self.set(crate::sys::Setting::BaudRate(baud_rate))
             }
 
@@ -105,8 +107,12 @@ macro_rules! define_line_controls {
                 Ok(self.settings()?.data_bits)
             }
 
-            /// Changes the number of data bits.
+            /// Changes the number of data bits. Fails with
+            /// [`ErrorKind::InvalidInput`](std::io::ErrorKind::InvalidInput) if
+            /// the current stop bits don't go with it (see
+            /// [`StopBits`](crate::StopBits)).
             pub fn set_data_bits(&self, data_bits: crate::DataBits) -> std::io::Result<()> {
+                crate::sys::check_stop_bits(data_bits, self.stop_bits()?)?;
                 self.set(crate::sys::Setting::DataBits(data_bits))
             }
 
@@ -125,8 +131,12 @@ macro_rules! define_line_controls {
                 Ok(self.settings()?.stop_bits)
             }
 
-            /// Changes the number of stop bits.
+            /// Changes the number of stop bits. Fails with
+            /// [`ErrorKind::InvalidInput`](std::io::ErrorKind::InvalidInput) if
+            /// they don't go with the current data bits (see
+            /// [`StopBits`](crate::StopBits)).
             pub fn set_stop_bits(&self, stop_bits: crate::StopBits) -> std::io::Result<()> {
+                crate::sys::check_stop_bits(self.data_bits()?, stop_bits)?;
                 self.set(crate::sys::Setting::StopBits(stop_bits))
             }
 
