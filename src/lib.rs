@@ -12,12 +12,14 @@ pub(crate) mod sys;
 
 mod config;
 mod line_controls;
+mod mode_error;
 mod port_info;
 mod purge;
 mod stream;
 
 pub use config::*;
 pub use line_controls::{LineChange, ModemStatus};
+pub use mode_error::ModeChangeError;
 pub use port_info::*;
 pub use purge::*;
 

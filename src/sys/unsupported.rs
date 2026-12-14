@@ -39,6 +39,10 @@ impl<H> Port<H> {
         match self.0 {}
     }
 
+    pub(crate) fn handle(&self) -> std::os::fd::BorrowedFd<'_> {
+        match self.0 {}
+    }
+
     pub(crate) fn purge(&self, _: Purge) -> io::Result<()> {
         match self.0 {}
     }

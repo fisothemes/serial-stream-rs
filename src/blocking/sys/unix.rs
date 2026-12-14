@@ -8,7 +8,7 @@ use crate::Purge;
 use crate::config::{Direction, SerialConfig};
 use crate::sys::{self, Port};
 use std::io;
-use std::os::fd::{AsRawFd, FromRawFd, OwnedFd, RawFd};
+use std::os::fd::{AsRawFd, BorrowedFd, FromRawFd, OwnedFd, RawFd};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
@@ -112,6 +112,10 @@ impl InnerStream {
 
     pub(crate) fn port(&self) -> &Port<OwnedFd> {
         &self.shared.port
+    }
+
+    pub(crate) fn handle(&self) -> BorrowedFd<'_> {
+        self.port().handle()
     }
 
     /// Whether this is the only copy, so no stream, half or `LineControls`

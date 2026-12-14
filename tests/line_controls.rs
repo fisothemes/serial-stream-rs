@@ -243,10 +243,22 @@ fn hardware_flow_is_refused_in_half_duplex() {
 fn mode_change_waits_for_cloned_controls() {
     let (_lock, (a, _b)) = require_ports!();
     let bus = SerialStream::open(SerialConfig::new(&a).into_half_duplex()).unwrap();
-    let _copy = bus.line_controls().clone();
+    let copy = bus.line_controls().clone();
 
     let err = bus.try_into_auto().unwrap_err();
     assert_eq!(err.kind(), ErrorKind::ResourceBusy);
+
+    // The failed switch gives the stream back, still open and usable.
+    let bus = err.into_stream();
+    bus.line_controls().set_rts(true).unwrap();
+    drop(copy);
+    let auto = match bus.try_into_auto() {
+        Ok(auto) => auto,
+        // Ports without RS-485 mode stop here; the busy check is what's tested.
+        Err(err) if err.kind() == ErrorKind::Unsupported => return,
+        Err(err) => panic!("{err}"),
+    };
+    drop(auto);
 }
 
 #[test]

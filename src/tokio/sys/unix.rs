@@ -7,7 +7,7 @@ use crate::sys::{self, Port};
 use ::tokio::io::ReadBuf;
 use ::tokio::io::unix::AsyncFd;
 use std::io;
-use std::os::fd::{AsRawFd, OwnedFd};
+use std::os::fd::{AsRawFd, BorrowedFd, OwnedFd};
 use std::sync::Arc;
 use std::task::{Context, Poll, ready};
 
@@ -100,6 +100,10 @@ impl InnerStream {
 
     pub(crate) fn port(&self) -> &Port<AsyncFd<OwnedFd>> {
         &self.port
+    }
+
+    pub(crate) fn handle(&self) -> BorrowedFd<'_> {
+        self.port.handle()
     }
 
     /// Whether this is the only copy, so no stream, half or `LineControls`

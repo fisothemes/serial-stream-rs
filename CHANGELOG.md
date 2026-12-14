@@ -12,8 +12,15 @@ All notable changes to this project are documented here. The format follows
   straight to RS-485 mode like the other direction changes.
 - `From<Port<&str>> for Port<String>`.
 - Linux: 1.5 stop bits, with 5 data bits.
+- Unix: `AsFd` and `AsRawFd` for every stream, half and `LineControls`,
+  matching `AsHandle` and `AsRawHandle` on Windows.
 
 ### Changed
+
+- `try_into_auto`, `try_into_manual` and their `TryFrom` impls return a
+  `ModeChangeError` on failure, which holds the stream, still open in its old
+  mode, along with the error. Before, a failed switch closed the port. It
+  converts into `io::Error`, so `?` still works.
 
 - A baud rate of 0 fails with `InvalidInput` at `open` and in
   `set_baud_rate`, on every platform. Linux treats 0 as "hang up".

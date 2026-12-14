@@ -58,32 +58,54 @@ macro_rules! define_stream {
 
         impl SerialStream<$crate::HalfDuplex> {
             /// Hands RTS control to the driver (RS-485 transmit enable).
-            pub fn try_into_auto(self) -> std::io::Result<SerialStream<$crate::AutoHalfDuplex>> {
-                self.controls.check_unique()?;
-                self.inner().port().enable_auto_rts()?;
-                Ok(self.into_direction())
+            ///
+            /// Fails with `ResourceBusy` while copies of the line controls
+            /// exist, and with `Unsupported` on a port without RS-485 mode. The
+            /// error gives the stream back, still open in manual mode.
+            pub fn try_into_auto(
+                self,
+            ) -> Result<SerialStream<$crate::AutoHalfDuplex>, $crate::ModeChangeError<Self>> {
+                let switched = self
+                    .controls
+                    .check_unique()
+                    .and_then(|()| self.inner().port().enable_auto_rts());
+                match switched {
+                    Ok(()) => Ok(self.into_direction()),
+                    Err(error) => Err($crate::ModeChangeError::new(self, error)),
+                }
             }
         }
 
         impl TryFrom<SerialStream<$crate::HalfDuplex>> for SerialStream<$crate::AutoHalfDuplex> {
-            type Error = std::io::Error;
-            fn try_from(value: SerialStream<$crate::HalfDuplex>) -> std::io::Result<Self> {
+            type Error = $crate::ModeChangeError<SerialStream<$crate::HalfDuplex>>;
+            fn try_from(value: SerialStream<$crate::HalfDuplex>) -> Result<Self, Self::Error> {
                 value.try_into_auto()
             }
         }
 
         impl SerialStream<$crate::AutoHalfDuplex> {
             /// Takes RTS control back from the driver. RTS starts low.
-            pub fn try_into_manual(self) -> std::io::Result<SerialStream<$crate::HalfDuplex>> {
-                self.controls.check_unique()?;
-                self.inner().port().disable_auto_rts()?;
-                Ok(self.into_direction())
+            ///
+            /// Fails with `ResourceBusy` while copies of the line controls
+            /// exist. The error gives the stream back, still open in RS-485
+            /// mode.
+            pub fn try_into_manual(
+                self,
+            ) -> Result<SerialStream<$crate::HalfDuplex>, $crate::ModeChangeError<Self>> {
+                let switched = self
+                    .controls
+                    .check_unique()
+                    .and_then(|()| self.inner().port().disable_auto_rts());
+                match switched {
+                    Ok(()) => Ok(self.into_direction()),
+                    Err(error) => Err($crate::ModeChangeError::new(self, error)),
+                }
             }
         }
 
         impl TryFrom<SerialStream<$crate::AutoHalfDuplex>> for SerialStream<$crate::HalfDuplex> {
-            type Error = std::io::Error;
-            fn try_from(value: SerialStream<$crate::AutoHalfDuplex>) -> std::io::Result<Self> {
+            type Error = $crate::ModeChangeError<SerialStream<$crate::AutoHalfDuplex>>;
+            fn try_from(value: SerialStream<$crate::AutoHalfDuplex>) -> Result<Self, Self::Error> {
                 value.try_into_manual()
             }
         }

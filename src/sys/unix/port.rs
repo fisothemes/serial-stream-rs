@@ -9,7 +9,7 @@ use crate::sys::{LineSettings, Setting};
 use crate::{AutoHalfDuplex, FlowControl, LineChange, ModemStatus, Purge};
 use std::fs::OpenOptions;
 use std::io;
-use std::os::fd::{AsRawFd, OwnedFd, RawFd};
+use std::os::fd::{AsRawFd, BorrowedFd, OwnedFd, RawFd};
 use std::os::unix::fs::OpenOptionsExt;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, PoisonError};
@@ -218,6 +218,12 @@ impl<H: AsRawFd> Port<H> {
 
     pub(crate) fn raw(&self) -> RawFd {
         self.io.as_raw_fd()
+    }
+
+    pub(crate) fn handle(&self) -> BorrowedFd<'_> {
+        // SAFETY: the descriptor stays open for as long as `self.io`, which
+        // this borrow keeps alive.
+        unsafe { BorrowedFd::borrow_raw(self.raw()) }
     }
 
     pub(crate) fn purge(&self, what: Purge) -> io::Result<()> {
