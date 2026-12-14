@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.1.0-alpha.6]
+
 ### Added
 
 - `SerialConfig<P, FullDuplex>::into_auto`, so a full-duplex config can go
@@ -188,7 +190,8 @@ First release. Windows only: on other platforms `open` returns
 - `serde` feature: `Serialize`/`Deserialize` for `SerialConfig` and its setting
   types, with durations stored as milliseconds.
 
-[Unreleased]: https://github.com/fisothemes/serial-stream-rs/compare/v0.1.0-alpha.5...HEAD
+[Unreleased]: https://github.com/fisothemes/serial-stream-rs/compare/v0.1.0-alpha.6...HEAD
+[0.1.0-alpha.6]: https://github.com/fisothemes/serial-stream-rs/compare/v0.1.0-alpha.5...v0.1.0-alpha.6
 [0.1.0-alpha.5]: https://github.com/fisothemes/serial-stream-rs/compare/v0.1.0-alpha.4...v0.1.0-alpha.5
 [0.1.0-alpha.4]: https://github.com/fisothemes/serial-stream-rs/compare/v0.1.0-alpha.3...v0.1.0-alpha.4
 [0.1.0-alpha.3]: https://github.com/fisothemes/serial-stream-rs/compare/v0.1.0-alpha.2...v0.1.0-alpha.3
