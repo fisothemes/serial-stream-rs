@@ -1,5 +1,6 @@
 [![Crates.io](https://img.shields.io/crates/v/serial-stream.svg)](https://crates.io/crates/serial-stream)
 [![Documentation](https://docs.rs/serial-stream/badge.svg)](https://docs.rs/serial-stream)
+[![CI](https://github.com/fisothemes/serial-stream-rs/actions/workflows/ci.yml/badge.svg)](https://github.com/fisothemes/serial-stream-rs/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/fisothemes/serial-stream-rs/blob/master/LICENSE)
 
 
@@ -339,7 +340,7 @@ export SERIAL_STREAM_TEST_PORTS=/dev/ttyUSB0,/dev/ttyUSB1
 cargo test --features tokio
 ```
 
-Without the variable the loopback tests skip themselves.
+Without the variable the loopback tests skip themselves. That is also how CI runs them: GitHub Actions builds, lints and tests on Windows, Linux and macOS for every push, with the port tests skipped.
 
 ## Examples
 
