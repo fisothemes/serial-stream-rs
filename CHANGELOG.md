@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.1.0-alpha.7]
+
 ### Added
 
 - macOS: `available_ports` lists serial ports from IOKit as `/dev/cu.*` paths,
@@ -15,6 +17,9 @@ All notable changes to this project are documented here. The format follows
   driver accepts), DTR, RTS, break, modem status and `wait_line_change`.
   Mark and space parity and RS-485 mode return `Unsupported`; macOS has
   neither.
+  Data and settings are tested on hardware; line changes, break and flow
+  control aren't yet, as the CH340 adapters used for testing don't support
+  them on macOS.
 
 ### Changed
 
@@ -216,7 +221,8 @@ First release. Windows only: on other platforms `open` returns
 - `serde` feature: `Serialize`/`Deserialize` for `SerialConfig` and its setting
   types, with durations stored as milliseconds.
 
-[Unreleased]: https://github.com/fisothemes/serial-stream-rs/compare/v0.1.0-alpha.6...HEAD
+[Unreleased]: https://github.com/fisothemes/serial-stream-rs/compare/v0.1.0-alpha.7...HEAD
+[0.1.0-alpha.7]: https://github.com/fisothemes/serial-stream-rs/compare/v0.1.0-alpha.6...v0.1.0-alpha.7
 [0.1.0-alpha.6]: https://github.com/fisothemes/serial-stream-rs/compare/v0.1.0-alpha.5...v0.1.0-alpha.6
 [0.1.0-alpha.5]: https://github.com/fisothemes/serial-stream-rs/compare/v0.1.0-alpha.4...v0.1.0-alpha.5
 [0.1.0-alpha.4]: https://github.com/fisothemes/serial-stream-rs/compare/v0.1.0-alpha.3...v0.1.0-alpha.4

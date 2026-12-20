@@ -14,7 +14,7 @@ A simple, ergonomic, idiomatic Rust serial port library. Serial ports behave lik
 
 ```toml
 [dependencies]
-serial-stream = "0.1.0-alpha.6"
+serial-stream = "0.1.0-alpha.7"
 ```
 
 ### Features
@@ -264,7 +264,7 @@ Enable the `tokio` feature to get `serial_stream::tokio`, which mirrors the bloc
 
 ```toml
 [dependencies]
-serial-stream = { version = "0.1.0-alpha.6", features = ["tokio"] }
+serial-stream = { version = "0.1.0-alpha.7", features = ["tokio"] }
 ```
 
 ```rust,ignore
