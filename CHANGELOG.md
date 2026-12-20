@@ -6,6 +6,22 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- After applying settings, at `open` and in every `set_*`, the crate reads
+  them back. A driver that silently ignored one, such as mark parity or
+  hardware flow control it can't do, now fails with `Unsupported` naming the
+  setting, instead of leaving the port sending the wrong framing. The baud
+  rate may differ by 2.5%.
+
+### Documentation
+
+- `set_baud_rate` applies at once, including to bytes still waiting to be
+  sent; call `flush_hardware` first to finish them at the old speed.
+- Linux: some CH340 adapters never report modem-line changes. This was
+  described before as a virtual-machine problem; it happens on real hardware
+  too.
+
 ## [0.1.0-alpha.6]
 
 ### Added

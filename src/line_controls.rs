@@ -86,8 +86,11 @@ macro_rules! define_line_controls {
                 self.inner.port().line_settings()
             }
 
+            /// Applies a setting, then reads it back: a driver that silently
+            /// ignores it fails with `Unsupported`.
             fn set(&self, setting: crate::sys::Setting) -> std::io::Result<()> {
-                self.inner.port().set_line_setting(setting)
+                self.inner.port().set_line_setting(setting)?;
+                crate::sys::check_applied(setting, &self.settings()?)
             }
 
             /// The current line speed.
@@ -97,6 +100,11 @@ macro_rules! define_line_controls {
 
             /// Changes the line speed without closing the port. 0 is rejected with
             /// [`ErrorKind::InvalidInput`](std::io::ErrorKind::InvalidInput).
+            ///
+            /// The change applies at once, including to bytes still waiting to
+            /// be sent, which go out at the new speed. To finish them at the old
+            /// speed, call `flush_hardware` first; on a USB adapter, also wait a
+            /// few character times, as the adapter may still hold some.
             pub fn set_baud_rate(&self, baud_rate: crate::BaudRate) -> std::io::Result<()> {
                 crate::sys::check_baud_rate(baud_rate)?;
                 self.set(crate::sys::Setting::BaudRate(baud_rate))

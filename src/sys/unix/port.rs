@@ -33,16 +33,11 @@ pub(crate) fn open<P: AsRef<str>, D: Direction>(
 
     let mut termios = termios::get(port.raw())?;
     termios::make_raw(&mut termios);
-    for setting in [
-        Setting::BaudRate(config.baud_rate()),
-        Setting::DataBits(config.data_bits()),
-        Setting::Parity(config.parity()),
-        Setting::StopBits(config.stop_bits()),
-        Setting::FlowControl(config.flow_control()),
-    ] {
+    for setting in crate::sys::settings_of(config) {
         termios::set(&mut termios, setting)?;
     }
     termios::put(port.raw(), &termios)?;
+    crate::sys::check_applied_config(config, &port.line_settings()?)?;
 
     // Opening raises DTR and RTS; lower whichever the config wants low.
     // Pseudo-terminals, such as socat's virtual pairs, have no modem lines and

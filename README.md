@@ -321,8 +321,8 @@ Everything above works on Linux: `available_ports` (from sysfs, with USB details
 - Changing a setting leaves DTR and RTS alone.
 - `AutoHalfDuplex` uses the driver's RS-485 mode, with every setting: delays, inverted RTS and bus termination. Only some UART drivers have it, mostly on embedded boards; on a port without it, `open` and `try_into_auto` return `ErrorKind::Unsupported`, and the failed `try_into_auto` hands the stream back so you can carry on switching RTS by hand. USB adapters with an RS-485 transceiver usually switch direction in their own hardware, so open them as `FullDuplex`.
 - `wait_line_change` checks the lines every 10 ms, so it reports a change up to 10 ms after it happens. USB adapter drivers count every change, so even a short pulse is reported. Built-in PC-style UARTs (`ttyS`) only count while hardware flow control is on, so without it a pulse shorter than 10 ms can be missed.
-- Pseudo-terminals, such as a virtual pair made with `socat`, open and carry data, but have no modem lines or parity.
-- In a virtual machine, a USB adapter passed through to the guest may never report line changes: the status messages it sends don't arrive, so the modem lines keep the levels they had when the port opened. Data still flows. A serial port the VM emulates, backed by a COM port on the host, passes the lines through.
+- Pseudo-terminals, such as a virtual pair made with `socat`, carry data but have no modem lines, and only do 8 data bits with no parity. Opening one with other settings fails with `ErrorKind::Unsupported`.
+- Some CH340 adapters never report modem-line changes on Linux. The driver reads the lines once when the port opens, and these chips don't send updates, so `modem_status` and `wait_line_change` keep showing the levels from the open. Data, and setting DTR and RTS, still work. The same adapters report changes on Windows.
 
 ## Testing
 
@@ -333,7 +333,7 @@ $env:SERIAL_STREAM_TEST_PORTS = "COM10,COM11"
 cargo test --features tokio
 ```
 
-On Linux, use two USB adapters joined by a null-modem cable, or two serial ports in a virtual machine backed by a com0com pair on the host:
+On Linux, use two USB adapters joined by a null-modem cable, or two serial ports in a virtual machine backed by a com0com pair on the host. For the line-control tests, use FTDI adapters rather than CH340s (see [Linux](#linux)):
 
 ```sh
 export SERIAL_STREAM_TEST_PORTS=/dev/ttyUSB0,/dev/ttyUSB1

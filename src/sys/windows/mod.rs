@@ -49,6 +49,7 @@ pub(crate) fn open<P: AsRef<str>, D: Direction>(
     let mut dcb = get_comm_state(&handle)?;
     dcb::apply(&mut dcb, config, rts);
     set_comm_state(&handle, &dcb)?;
+    crate::sys::check_applied_config(config, &dcb::read(&get_comm_state(&handle)?)?)?;
 
     let lines = OutputLines {
         dtr: config.dtr(),

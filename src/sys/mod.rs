@@ -61,6 +61,63 @@ pub(crate) fn check_config<P: AsRef<str>, D: crate::config::Direction>(
     check_stop_bits(config.data_bits(), config.stop_bits())
 }
 
+/// The config's line settings, in the order they're applied.
+#[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))] // used by the backends
+pub(crate) fn settings_of<P: AsRef<str>, D: crate::config::Direction>(
+    config: &crate::SerialConfig<P, D>,
+) -> [Setting; 5] {
+    [
+        Setting::BaudRate(config.baud_rate()),
+        Setting::DataBits(config.data_bits()),
+        Setting::Parity(config.parity()),
+        Setting::StopBits(config.stop_bits()),
+        Setting::FlowControl(config.flow_control()),
+    ]
+}
+
+/// Checks that the driver kept every setting in the config. See
+/// [`check_applied`].
+#[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))] // used by the backends
+pub(crate) fn check_applied_config<P: AsRef<str>, D: crate::config::Direction>(
+    config: &crate::SerialConfig<P, D>,
+    actual: &LineSettings,
+) -> io::Result<()> {
+    settings_of(config)
+        .into_iter()
+        .try_for_each(|setting| check_applied(setting, actual))
+}
+
+/// Checks that the driver kept a setting. Some drivers silently ignore what
+/// they can't do, such as mark parity or hardware flow control, and the port
+/// would then send the wrong framing without any error.
+///
+/// The baud rate may differ by up to 2.5%, as serial2 allows: a driver can
+/// report the nearest speed its clock divider makes.
+pub(crate) fn check_applied(requested: Setting, actual: &LineSettings) -> io::Result<()> {
+    let mismatch = match requested {
+        Setting::BaudRate(want) => {
+            let (want, got) = (want.as_u32(), actual.baud_rate.as_u32());
+            (want.abs_diff(got) > want / 40).then(|| format!("baud rate {want} (it reports {got})"))
+        }
+        Setting::DataBits(want) => (want != actual.data_bits)
+            .then(|| format!("{want} data bits (it reports {})", actual.data_bits)),
+        Setting::Parity(want) => {
+            (want != actual.parity).then(|| format!("parity {want} (it reports {})", actual.parity))
+        }
+        Setting::StopBits(want) => (want != actual.stop_bits)
+            .then(|| format!("{want} stop bits (it reports {})", actual.stop_bits)),
+        Setting::FlowControl(want) => (want != actual.flow_control)
+            .then(|| format!("flow control {want} (it reports {})", actual.flow_control)),
+    };
+    match mismatch {
+        Some(what) => Err(io::Error::new(
+            io::ErrorKind::Unsupported,
+            format!("the driver didn't apply {what}"),
+        )),
+        None => Ok(()),
+    }
+}
+
 /// A baud rate of 0 means "hang up" to Linux, which drops DTR.
 pub(crate) fn check_baud_rate(baud_rate: BaudRate) -> io::Result<()> {
     if baud_rate.as_u32() == 0 {
@@ -92,4 +149,40 @@ pub(crate) fn check_timeout(timeout: Option<Duration>) -> io::Result<()> {
         ));
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn settings(baud: u32) -> LineSettings {
+        LineSettings {
+            baud_rate: BaudRate::new(baud),
+            data_bits: DataBits::Eight,
+            parity: Parity::None,
+            stop_bits: StopBits::One,
+            flow_control: FlowControl::None,
+        }
+    }
+
+    #[test]
+    fn baud_rate_allows_two_and_a_half_percent() {
+        let wanted = Setting::BaudRate(BaudRate::new(250_000));
+        assert!(check_applied(wanted, &settings(250_000)).is_ok());
+        assert!(check_applied(wanted, &settings(256_250)).is_ok());
+        assert!(check_applied(wanted, &settings(243_750)).is_ok());
+        let err = check_applied(wanted, &settings(230_400)).unwrap_err();
+        assert_eq!(err.kind(), io::ErrorKind::Unsupported);
+        assert!(err.to_string().contains("230400"), "{err}");
+    }
+
+    #[test]
+    fn ignored_setting_is_named() {
+        let err = check_applied(Setting::Parity(Parity::Mark), &settings(9600)).unwrap_err();
+        assert_eq!(err.kind(), io::ErrorKind::Unsupported);
+        assert_eq!(
+            err.to_string(),
+            "the driver didn't apply parity mark (it reports none)"
+        );
+    }
 }
