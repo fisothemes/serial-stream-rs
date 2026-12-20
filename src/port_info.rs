@@ -61,7 +61,10 @@ pub struct UsbInfo {
 
 impl PortInfo {
     // Built by the Windows and Linux backends.
-    #[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
+    #[cfg_attr(
+        not(any(windows, target_os = "linux", target_os = "macos")),
+        allow(dead_code)
+    )]
     pub(crate) fn new(name: String) -> Self {
         Self {
             name,

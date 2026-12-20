@@ -109,6 +109,10 @@ impl Cancel {
     pub(crate) fn signal(&self) {}
 }
 
+#[cfg(target_os = "macos")]
+pub(crate) use super::iokit::available_ports;
+
+#[cfg(not(target_os = "macos"))]
 pub(crate) fn available_ports() -> io::Result<Vec<crate::PortInfo>> {
     Err(unsupported())
 }

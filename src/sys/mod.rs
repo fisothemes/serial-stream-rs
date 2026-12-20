@@ -21,6 +21,9 @@ mod unix;
 #[cfg(target_os = "linux")]
 pub(crate) use unix::*;
 
+#[cfg(target_os = "macos")]
+mod iokit;
+
 #[cfg(all(unix, not(target_os = "linux")))]
 mod unsupported;
 #[cfg(all(unix, not(target_os = "linux")))]
@@ -50,6 +53,17 @@ pub(crate) enum Setting {
     Parity(Parity),
     StopBits(StopBits),
     FlowControl(FlowControl),
+}
+
+/// Sorts by name, then by the number at the end, so `ttyUSB2` comes before
+/// `ttyUSB10`.
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+pub(crate) fn sort_ports(ports: &mut [crate::PortInfo]) {
+    fn natural_key(name: &str) -> (&str, u64) {
+        let prefix = name.trim_end_matches(|c: char| c.is_ascii_digit());
+        (prefix, name[prefix.len()..].parse().unwrap_or(0))
+    }
+    ports.sort_by(|a, b| natural_key(&a.name).cmp(&natural_key(&b.name)));
 }
 
 /// Rejects what no port accepts, before the driver sees it, so every platform

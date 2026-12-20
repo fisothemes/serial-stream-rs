@@ -6,6 +6,13 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- macOS: `available_ports` lists serial ports from IOKit as `/dev/cu.*` paths,
+  with vendor and product IDs, serial number, manufacturer, product name, USB
+  location and interface for USB adapters. Opening a port is not supported
+  yet.
+
 ### Changed
 
 - After applying settings, at `open` and in every `set_*`, the crate reads

@@ -324,6 +324,10 @@ Everything above works on Linux: `available_ports` (from sysfs, with USB details
 - Pseudo-terminals, such as a virtual pair made with `socat`, carry data but have no modem lines, and only do 8 data bits with no parity. Opening one with other settings fails with `ErrorKind::Unsupported`.
 - Some CH340 adapters never report modem-line changes on Linux. The driver reads the lines once when the port opens, and these chips don't send updates, so `modem_status` and `wait_line_change` keep showing the levels from the open. Data, and setting DTR and RTS, still work. The same adapters report changes on Windows.
 
+### macOS
+
+In progress. `available_ports` lists ports from IOKit, with USB details, as `/dev/cu.*` paths: open those, not the matching `/dev/tty.*` nodes, which wait for carrier detect. `open` still returns `ErrorKind::Unsupported`.
+
 ## Testing
 
 The loopback tests need two connected ports, such as a [com0com](https://com0com.sourceforge.net/) virtual pair on Windows:

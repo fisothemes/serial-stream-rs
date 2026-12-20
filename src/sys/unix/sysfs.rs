@@ -28,7 +28,7 @@ fn ports_in(sys: &Path) -> io::Result<Vec<PortInfo>> {
             ports.push(port);
         }
     }
-    ports.sort_by(|a, b| natural_key(&a.name).cmp(&natural_key(&b.name)));
+    crate::sys::sort_ports(&mut ports);
     Ok(ports)
 }
 
@@ -99,13 +99,6 @@ fn read(path: &Path) -> Option<String> {
 
 fn hex(path: &Path) -> Option<u16> {
     u16::from_str_radix(&read(path)?, 16).ok()
-}
-
-/// Sorts by name, then by the number at the end, so `ttyUSB2` comes before
-/// `ttyUSB10`.
-fn natural_key(name: &str) -> (&str, u64) {
-    let prefix = name.trim_end_matches(|c: char| c.is_ascii_digit());
-    (prefix, name[prefix.len()..].parse().unwrap_or(0))
 }
 
 #[cfg(test)]
