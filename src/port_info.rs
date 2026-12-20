@@ -6,7 +6,8 @@
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[non_exhaustive]
 pub struct PortInfo {
-    /// The name to open, such as `"COM3"` or `"/dev/ttyUSB0"`.
+    /// The name to open, such as `"COM3"`, `"/dev/ttyUSB0"` or
+    /// `"/dev/cu.usbserial-130"`.
     pub name: String,
     /// A human-readable name, such as `"USB-SERIAL CH340 (COM3)"`.
     pub description: Option<String>,
@@ -53,14 +54,14 @@ pub struct UsbInfo {
     pub product: Option<String>,
     /// Where the adapter is plugged in. Opaque, but stable for a given USB
     /// socket. On Linux it's the adapter's place in the USB tree, such as
-    /// `"2-2.1"`.
+    /// `"2-2.1"`; on macOS, its location ID, such as `"0x00130000"`.
     pub location: Option<String>,
     /// The interface number on adapters with several ports, such as dual FTDI chips.
     pub interface: Option<u8>,
 }
 
 impl PortInfo {
-    // Built by the Windows and Linux backends.
+    // Built by the Windows, Linux and macOS backends.
     #[cfg_attr(
         not(any(windows, target_os = "linux", target_os = "macos")),
         allow(dead_code)

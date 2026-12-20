@@ -16,7 +16,7 @@ crate::stream::define_stream! {
     /// On Windows, dropping the stream closes the port on the runtime's next
     /// I/O poll, not immediately. Opening the same port again straight away can
     /// fail with [`ErrorKind::PermissionDenied`](io::ErrorKind::PermissionDenied);
-    /// retry after a short sleep. On Linux the port closes at once.
+    /// retry after a short sleep. On Linux and macOS the port closes at once.
 }
 
 #[allow(private_bounds)]

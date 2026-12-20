@@ -8,8 +8,10 @@
 //!
 //! While the adapter is unplugged, every call on the open stream fails with
 //! `ErrorKind::NotConnected`, and opening the port fails with
-//! `ErrorKind::NotFound`. Windows gives an adapter the same name when it comes
-//! back in the same USB socket.
+//! `ErrorKind::NotFound`. Windows and macOS give an adapter the same name when
+//! it comes back in the same USB socket. Linux usually does too, but gives it
+//! a new `/dev/ttyUSB` number if something still has the old port open, which
+//! is why this example drops the old stream before reopening.
 //!
 //! ## PREREQUISITE
 //!

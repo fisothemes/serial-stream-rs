@@ -15,8 +15,10 @@
 //! ## PREREQUISITE
 //!
 //! Two ports wired to each other: two USB serial adapters joined by a
-//! null-modem cable, or a com0com virtual pair. Pass their names as the two
-//! arguments (default `COM3` and `COM6`). On RS-232 the RTS changes aren't
+//! null-modem cable, or a com0com virtual pair on Windows. Socat pairs on
+//! Linux and macOS have no modem lines, so use real adapters there. Pass their
+//! names as the two arguments (default `COM3` and `COM6`; on Linux and macOS,
+//! paths such as `/dev/ttyUSB0` or `/dev/cu.usbserial-130`). On RS-232 the RTS changes aren't
 //! visible without a scope or a breakout with LEDs, but the data still arrives.
 
 use serial_stream::blocking::{Read, SerialStream, Write};

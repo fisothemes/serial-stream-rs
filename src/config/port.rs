@@ -1,6 +1,7 @@
 use std::fmt;
 
-/// A serial port name, such as `"COM3"` or `"/dev/ttyUSB0"`.
+/// A serial port name, such as `"COM3"`, `"/dev/ttyUSB0"` or
+/// `"/dev/cu.usbserial-130"`.
 ///
 /// Generic over the string type, so a `Port<&'static str>` needs no allocation.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]

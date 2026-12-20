@@ -18,8 +18,10 @@
 //! ## PREREQUISITE
 //!
 //! Two ports wired to each other: two USB serial adapters joined by a
-//! null-modem cable, or a com0com virtual pair. Pass their names as the two
-//! arguments (default `COM3` and `COM6`).
+//! null-modem cable, or a com0com virtual pair on Windows. Socat pairs on
+//! Linux and macOS have no modem lines, so use real adapters there. Pass their
+//! names as the two arguments (default `COM3` and `COM6`; on Linux and macOS,
+//! paths such as `/dev/ttyUSB0` or `/dev/cu.usbserial-130`).
 
 use serial_stream::blocking::SerialStream;
 use serial_stream::{BaudRate, ErrorKind, Parity, Result};

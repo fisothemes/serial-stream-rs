@@ -352,6 +352,8 @@ export SERIAL_STREAM_TEST_PORTS=/dev/ttyUSB0,/dev/ttyUSB1
 cargo test --features tokio
 ```
 
+On macOS, the same with `/dev/cu.*` paths, and FTDI adapters for the line-control tests (see [macOS](#macos)).
+
 Without the variable the loopback tests skip themselves. That is also how CI runs them: GitHub Actions builds, lints and tests on Windows, Linux and macOS for every push, with the port tests skipped.
 
 ## Examples
@@ -363,7 +365,7 @@ cargo run --example 04_purge_interrupt -- COM3 COM6
 cargo run --example 11_tokio_split --features tokio -- COM3 COM6
 ```
 
-On Linux, pass device paths instead, such as `-- /dev/ttyUSB0 /dev/ttyUSB1`.
+On Linux and macOS, pass device paths instead, such as `-- /dev/ttyUSB0 /dev/ttyUSB1` or `-- /dev/cu.usbserial-130 /dev/cu.usbserial-140`.
 
 For a transparent relay between two ports, the core of a serial gateway, see `14_tokio_relay`. It copies bytes both ways, mirrors DTR, RTS and breaks, and taps the traffic without slowing it.
 

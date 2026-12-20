@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Documentation
+
+- Docs and examples cover macOS alongside Windows and Linux: port names,
+  locations, RS-485 support, how ports close, and which virtual pairs the
+  examples work with.
+
 ## [0.1.0-alpha.7]
 
 ### Added

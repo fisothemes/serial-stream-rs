@@ -63,7 +63,8 @@ impl Direction for HalfDuplex {
 /// The settings below map to the Linux RS-485 options. Windows only supports
 /// the defaults (no delays, RTS not inverted, no bus termination); any other
 /// value makes `open` and `try_into_auto` return
-/// [`ErrorKind::Unsupported`](std::io::ErrorKind::Unsupported).
+/// [`ErrorKind::Unsupported`](std::io::ErrorKind::Unsupported). macOS has no
+/// RS-485 mode, so they return it there whatever the settings.
 #[derive(Debug, Clone, Copy, Default)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(default))]

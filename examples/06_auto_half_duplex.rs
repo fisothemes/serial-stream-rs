@@ -9,14 +9,18 @@
 //!
 //! Windows only supports plain RTS toggling: asking for RTS delays, inverted
 //! RTS or bus termination returns `ErrorKind::Unsupported`, which step 1 shows.
+//! Linux supports every setting, on UARTs whose driver has an RS-485 mode.
+//! macOS has no RS-485 mode at all.
 //! Many USB adapters (CH340 included) ignore RTS toggle mode and only do
 //! RS-485 if the adapter has it built in.
 //!
 //! ## PREREQUISITE
 //!
 //! Two ports wired to each other: two USB serial adapters joined by a
-//! null-modem cable, or a com0com virtual pair. Pass their names as the two
-//! arguments (default `COM3` and `COM6`).
+//! null-modem cable, or a com0com virtual pair on Windows. Socat pairs on
+//! Linux and macOS have no modem lines, so use real adapters there. Pass their
+//! names as the two arguments (default `COM3` and `COM6`; on Linux and macOS,
+//! paths such as `/dev/ttyUSB0` or `/dev/cu.usbserial-130`).
 
 use serial_stream::blocking::{Read, SerialStream, Write};
 use serial_stream::{ErrorKind, Result, SerialConfig};
