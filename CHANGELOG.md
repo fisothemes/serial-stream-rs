@@ -6,6 +6,14 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Example `16_throughput`: measures a pair of ports in large writes and in
+  one-byte writes, checking every byte.
+- Test `rs485_mode_raises_rts_while_sending`: checks the driver really drives
+  RTS in RS-485 mode, by watching CTS on the other end of a null modem. It
+  skips on ports without RS-485 mode.
+
 ### Documentation
 
 - Docs and examples cover macOS alongside Windows and Linux: port names,

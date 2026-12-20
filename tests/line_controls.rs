@@ -364,3 +364,59 @@ fn raised_lines_survive_a_settings_change() {
     );
     assert!(after.cts, "changing stop bits dropped RTS: {after:?}");
 }
+
+/// In RS-485 mode the driver raises RTS only while sending. Through the null
+/// modem that shows up as CTS on the other port: low at rest, high during the
+/// send, low again after.
+///
+/// Skips on ports without RS-485 mode (on Linux, most UARTs and every USB
+/// adapter; macOS has none). Fails on drivers that accept the mode but never
+/// switch RTS, which some USB adapters do.
+#[test]
+fn rs485_mode_raises_rts_while_sending() {
+    let (_lock, (a, b)) = require_ports!();
+    let watcher = SerialStream::open(&b).unwrap();
+    let config = SerialConfig::new(a.as_str()).into_auto();
+    let mut sender = match SerialStream::open(config) {
+        Ok(sender) => sender,
+        Err(err) if err.kind() == ErrorKind::Unsupported => {
+            eprintln!("skipped: {a} has no RS-485 mode ({err})");
+            return;
+        }
+        Err(err) => panic!("{err}"),
+    };
+    let watch = watcher.line_controls();
+    drain_events(watch);
+    assert!(
+        !watch.modem_status().unwrap().cts,
+        "RTS should be low while idle in RS-485 mode"
+    );
+
+    // 64 bytes at 9600 baud take about 67 ms on the wire: long enough for a
+    // line wait, which checks every 10 ms on Linux and macOS, to see.
+    let changes = thread::scope(|scope| {
+        let watching = scope.spawn(|| {
+            let mut changes = Vec::new();
+            while let Ok(change) = watch.wait_line_change(Duration::from_millis(500)) {
+                changes.push(change.modem_status.cts);
+            }
+            changes
+        });
+        thread::sleep(SETTLE);
+        sender.write_all(&[0x55; 64]).unwrap();
+        sender.flush_hardware().unwrap();
+        watching
+            .join()
+            .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
+    });
+
+    assert!(
+        changes.contains(&true),
+        "CTS never went high while sending; the driver may accept RS-485 mode \
+         without switching RTS. Changes seen: {changes:?}"
+    );
+    assert!(
+        !watch.modem_status().unwrap().cts,
+        "RTS should drop again after sending"
+    );
+}

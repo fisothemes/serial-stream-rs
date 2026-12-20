@@ -370,3 +370,5 @@ On Linux and macOS, pass device paths instead, such as `-- /dev/ttyUSB0 /dev/tty
 For a transparent relay between two ports, the core of a serial gateway, see `14_tokio_relay`. It copies bytes both ways, mirrors DTR, RTS and breaks, and taps the traffic without slowing it.
 
 For messages that end in a delimiter, see `08_delimited_messages` (std's `BufReader::read_until`) and `13_tokio_codec` (tokio-util codecs). For start and end bytes with a checksum, see `15_tokio_framed_protocol`, which writes its own codec. A single `read` returns whatever has arrived, which may be part of a message or several, so framing belongs in a reader like these.
+
+To see how fast a pair of ports goes, run `16_throughput` with `--release`. It reports the rate in large writes and in one-byte writes, as a share of the line rate.
