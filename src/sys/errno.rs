@@ -4,7 +4,7 @@
 use std::io;
 
 /// Turns a `-1` return into the OS error, mapped like every other I/O error.
-#[cfg_attr(not(target_os = "linux"), allow(dead_code))] // only the Linux backend makes calls
+#[cfg_attr(not(any(target_os = "linux", target_os = "macos")), allow(dead_code))] // only the backends make calls
 pub(crate) fn check(ret: libc::c_int) -> io::Result<libc::c_int> {
     if ret == -1 {
         Err(map_io_error(io::Error::last_os_error()))

@@ -1,4 +1,5 @@
-//! The driver's line-event counters (`TIOCGICOUNT`).
+//! The driver's line-event counters (`TIOCGICOUNT`). Linux only; on macOS
+//! `read` always fails and line waits compare levels alone.
 //!
 //! Each UART driver counts the changes it sees on CTS, DSR, RI and CD, and the
 //! breaks it receives. Comparing two readings shows whether anything happened
@@ -11,6 +12,7 @@ use std::os::fd::RawFd;
 /// define it.
 #[repr(C)]
 #[derive(Debug, Default, Clone, Copy)]
+#[cfg_attr(target_os = "macos", allow(dead_code))]
 pub(crate) struct Counters {
     cts: libc::c_int,
     dsr: libc::c_int,
@@ -27,7 +29,15 @@ pub(crate) struct Counters {
 }
 
 impl Counters {
+    /// Fails on drivers that keep no counts, such as pseudo-terminals, and
+    /// always on macOS, which has no such counters.
+    #[cfg(target_os = "macos")]
+    pub(crate) fn read(_: RawFd) -> io::Result<Self> {
+        Err(io::ErrorKind::Unsupported.into())
+    }
+
     /// Fails on drivers that keep no counts, such as pseudo-terminals.
+    #[cfg(target_os = "linux")]
     pub(crate) fn read(fd: RawFd) -> io::Result<Self> {
         let mut counters = Self::default();
         // SAFETY: `fd` is open and `counters` matches the kernel's struct.

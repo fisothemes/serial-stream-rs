@@ -1,4 +1,5 @@
-//! Blocking I/O on Unix: a non-blocking descriptor plus `poll`.
+//! Blocking I/O on Unix: a non-blocking descriptor plus `poll` (`select` on
+//! macOS).
 //!
 //! Each wait also polls a wake pipe, one per direction. `purge` writes to it,
 //! which is what lets a purge on one thread end a read or write blocked on
@@ -180,28 +181,8 @@ impl InnerStream {
                     poll_millis(left)
                 }
             };
-            let mut fds = [
-                libc::pollfd {
-                    fd: self.fd(),
-                    events,
-                    revents: 0,
-                },
-                libc::pollfd {
-                    fd: wake.fd(),
-                    events: libc::POLLIN,
-                    revents: 0,
-                },
-            ];
-            // SAFETY: `fds` is a valid array of two pollfds.
-            if unsafe { libc::poll(fds.as_mut_ptr(), 2, timeout) } == -1 {
-                let err = io::Error::last_os_error();
-                if err.kind() == io::ErrorKind::Interrupted {
-                    continue;
-                }
-                return Err(err);
-            }
-
-            if fds[1].revents != 0 {
+            let ready = wait_ready(self.fd(), events, wake.fd(), timeout)?;
+            if ready.wake {
                 wake.drain();
                 // A wake from a purge before this call started is stale.
                 if wake.generation() != started {
@@ -211,15 +192,128 @@ impl InnerStream {
                     ));
                 }
             }
-            let ready = fds[0].revents;
-            if ready & (libc::POLLHUP | libc::POLLERR | libc::POLLNVAL) != 0 {
+            if ready.port_gone {
                 return Err(sys::not_connected());
             }
-            if ready & events != 0 {
+            if ready.port {
                 return Ok(());
             }
             // Timed out or woken by a stale purge: loop to check the deadline.
         }
+    }
+}
+
+/// What one wait for the port and the wake pipe found. All `false` after a
+/// timeout or a signal, so the caller loops and checks its deadline.
+#[derive(Debug, Default)]
+struct Ready {
+    /// The port is ready for the events asked for.
+    port: bool,
+    /// The port hung up or failed.
+    port_gone: bool,
+    /// The wake pipe has a byte.
+    wake: bool,
+}
+
+/// Waits until `port` is ready for `events` (`POLLIN` or `POLLOUT`), `wake`
+/// is readable, or `timeout_ms` passes (-1 waits forever).
+#[cfg(not(target_os = "macos"))]
+fn wait_ready(
+    port: RawFd,
+    events: libc::c_short,
+    wake: RawFd,
+    timeout_ms: libc::c_int,
+) -> io::Result<Ready> {
+    let mut fds = [
+        libc::pollfd {
+            fd: port,
+            events,
+            revents: 0,
+        },
+        libc::pollfd {
+            fd: wake,
+            events: libc::POLLIN,
+            revents: 0,
+        },
+    ];
+    // SAFETY: `fds` is a valid array of two pollfds.
+    if unsafe { libc::poll(fds.as_mut_ptr(), 2, timeout_ms) } == -1 {
+        return interrupted_or(io::Error::last_os_error());
+    }
+    Ok(Ready {
+        port: fds[0].revents & events != 0,
+        port_gone: fds[0].revents & (libc::POLLHUP | libc::POLLERR | libc::POLLNVAL) != 0,
+        wake: fds[1].revents != 0,
+    })
+}
+
+/// The same with `select`: macOS's `poll` doesn't work on serial devices (its
+/// manual says so). A hang-up shows as readable, and the read that follows
+/// reports it.
+#[cfg(target_os = "macos")]
+fn wait_ready(
+    port: RawFd,
+    events: libc::c_short,
+    wake: RawFd,
+    timeout_ms: libc::c_int,
+) -> io::Result<Ready> {
+    let highest = port.max(wake);
+    if highest as usize >= libc::FD_SETSIZE {
+        return Err(io::Error::other(
+            "the port's descriptor number is too high for select",
+        ));
+    }
+    // SAFETY: all-zero fd_sets are empty; both descriptors are below FD_SETSIZE.
+    let (mut readable, mut writable) = unsafe {
+        let mut readable: libc::fd_set = std::mem::zeroed();
+        let mut writable: libc::fd_set = std::mem::zeroed();
+        if events & libc::POLLIN != 0 {
+            libc::FD_SET(port, &mut readable);
+        } else {
+            libc::FD_SET(port, &mut writable);
+        }
+        libc::FD_SET(wake, &mut readable);
+        (readable, writable)
+    };
+    let mut timeout = libc::timeval {
+        tv_sec: (timeout_ms / 1000) as _,
+        tv_usec: ((timeout_ms % 1000) * 1000) as _,
+    };
+    let timeout_ptr = if timeout_ms < 0 {
+        std::ptr::null_mut()
+    } else {
+        &mut timeout
+    };
+    // SAFETY: both sets and the timeout are valid for the call.
+    let n = unsafe {
+        libc::select(
+            highest + 1,
+            &mut readable,
+            &mut writable,
+            std::ptr::null_mut(),
+            timeout_ptr,
+        )
+    };
+    if n == -1 {
+        return interrupted_or(io::Error::last_os_error());
+    }
+    // SAFETY: the sets are valid and the descriptors below FD_SETSIZE.
+    unsafe {
+        Ok(Ready {
+            port: libc::FD_ISSET(port, &readable) || libc::FD_ISSET(port, &writable),
+            port_gone: false,
+            wake: libc::FD_ISSET(wake, &readable),
+        })
+    }
+}
+
+/// A signal interrupting the wait isn't an error: report nothing ready, so the
+/// caller waits again.
+fn interrupted_or(err: io::Error) -> io::Result<Ready> {
+    if err.kind() == io::ErrorKind::Interrupted {
+        Ok(Ready::default())
+    } else {
+        Err(err)
     }
 }
 

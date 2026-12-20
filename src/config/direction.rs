@@ -8,12 +8,18 @@ pub(crate) trait Direction {
     const ALLOWS_HARDWARE_FLOW: bool;
 
     // Only systems with a backend read it.
-    #[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
+    #[cfg_attr(
+        not(any(windows, target_os = "linux", target_os = "macos")),
+        allow(dead_code)
+    )]
     /// Lets the OS layer see which mode, and which RS-485 settings, it must apply.
     fn kind(&self) -> DirectionKind<'_>;
 }
 
-#[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
+#[cfg_attr(
+    not(any(windows, target_os = "linux", target_os = "macos")),
+    allow(dead_code)
+)]
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum DirectionKind<'a> {
     Full,

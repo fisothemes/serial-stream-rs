@@ -117,7 +117,7 @@ fn open_exclusive(path: &str) -> io::Result<OwnedFd> {
         });
     }
     // SAFETY: `fd` is open; TIOCEXCL takes no argument.
-    check(unsafe { libc::ioctl(fd.as_raw_fd(), libc::TIOCEXCL) })?;
+    check(unsafe { libc::ioctl(fd.as_raw_fd(), libc::TIOCEXCL as _) })?;
     Ok(fd)
 }
 
@@ -298,7 +298,7 @@ impl<H: AsRawFd> Port<H> {
     pub(crate) fn set_break(&self, on: bool) -> io::Result<()> {
         let request = if on { libc::TIOCSBRK } else { libc::TIOCCBRK };
         // SAFETY: the descriptor is open; neither request takes an argument.
-        check(unsafe { libc::ioctl(self.raw(), request) })?;
+        check(unsafe { libc::ioctl(self.raw(), request as _) })?;
         Ok(())
     }
 
@@ -381,7 +381,7 @@ impl<H: AsRawFd> Port<H> {
             libc::TIOCMBIC
         };
         // SAFETY: the descriptor is open and `mask` is valid for the call.
-        check(unsafe { libc::ioctl(self.raw(), request, &mask) }).map_err(no_modem_lines)?;
+        check(unsafe { libc::ioctl(self.raw(), request as _, &mask) }).map_err(no_modem_lines)?;
         Ok(())
     }
 }

@@ -1,4 +1,4 @@
-//! Stand-in for systems without a backend yet (macOS and the BSDs so far).
+//! Stand-in for systems without a backend yet (the BSDs so far).
 //! `open` reports `Unsupported`, so no port exists and the methods below can
 //! never be reached.
 
@@ -109,10 +109,6 @@ impl Cancel {
     pub(crate) fn signal(&self) {}
 }
 
-#[cfg(target_os = "macos")]
-pub(crate) use super::iokit::available_ports;
-
-#[cfg(not(target_os = "macos"))]
 pub(crate) fn available_ports() -> io::Result<Vec<crate::PortInfo>> {
     Err(unsupported())
 }

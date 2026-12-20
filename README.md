@@ -8,7 +8,7 @@
 
 A simple, ergonomic, idiomatic Rust serial port library. Serial ports behave like `std::net::TcpStream`: open, read, write, split into halves, and interrupt a blocked reader from another thread. Blocking and tokio streams share the same API.
 
-> **Alpha:** Windows and Linux. macOS and the BSDs aren't supported yet. APIs may change between alpha releases.
+> **Alpha:** Windows, Linux and macOS. The BSDs aren't supported yet. APIs may change between alpha releases.
 
 ## Installation
 
@@ -326,7 +326,15 @@ Everything above works on Linux: `available_ports` (from sysfs, with USB details
 
 ### macOS
 
-In progress. `available_ports` lists ports from IOKit, with USB details, as `/dev/cu.*` paths: open those, not the matching `/dev/tty.*` nodes, which wait for carrier detect. `open` still returns `ErrorKind::Unsupported`.
+Everything above works on macOS, with these differences:
+
+- `available_ports` lists ports from IOKit, with USB details, as `/dev/cu.*` paths. Open those, not the matching `/dev/tty.*` nodes, which wait for carrier detect.
+- macOS has no mark or space parity, so `Parity::Mark` and `Parity::Space` return `ErrorKind::Unsupported`.
+- macOS has no RS-485 mode: `AutoHalfDuplex` returns `ErrorKind::Unsupported`. Switch RTS by hand with `HalfDuplex`.
+- `wait_line_change` compares the line levels every 10 ms, as macOS keeps no count of changes, so a pulse shorter than that can be missed.
+- Any baud rate the driver accepts works, through Apple's own speed call.
+- A port opens once at a time, as on Linux.
+- Apple's own CH340 driver doesn't fully work with early CH340 chips (its log reports "chip version: 0x30"): the chip rejects some of the driver's requests. Data and line settings work, but modem lines never change on either end, and flow control is refused, which `open` reports as `ErrorKind::Unsupported` naming the setting. pyserial sees the same. FTDI adapters, which macOS also has a built-in driver for, are the safer choice for line control on a Mac.
 
 ## Testing
 

@@ -16,17 +16,17 @@ mod errno;
 #[cfg(unix)]
 pub(crate) use errno::*;
 
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 mod unix;
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 pub(crate) use unix::*;
 
 #[cfg(target_os = "macos")]
 mod iokit;
 
-#[cfg(all(unix, not(target_os = "linux")))]
+#[cfg(all(unix, not(any(target_os = "linux", target_os = "macos"))))]
 mod unsupported;
-#[cfg(all(unix, not(target_os = "linux")))]
+#[cfg(all(unix, not(any(target_os = "linux", target_os = "macos"))))]
 pub(crate) use unsupported::*;
 
 #[cfg(windows)]
@@ -45,7 +45,10 @@ pub(crate) struct LineSettings {
 }
 
 /// One line setting to change on an open port.
-#[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))] // only where no backend exists
+#[cfg_attr(
+    not(any(windows, target_os = "linux", target_os = "macos")),
+    allow(dead_code)
+)] // only where no backend exists
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum Setting {
     BaudRate(BaudRate),
@@ -76,7 +79,10 @@ pub(crate) fn check_config<P: AsRef<str>, D: crate::config::Direction>(
 }
 
 /// The config's line settings, in the order they're applied.
-#[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))] // used by the backends
+#[cfg_attr(
+    not(any(windows, target_os = "linux", target_os = "macos")),
+    allow(dead_code)
+)] // used by the backends
 pub(crate) fn settings_of<P: AsRef<str>, D: crate::config::Direction>(
     config: &crate::SerialConfig<P, D>,
 ) -> [Setting; 5] {
@@ -91,7 +97,10 @@ pub(crate) fn settings_of<P: AsRef<str>, D: crate::config::Direction>(
 
 /// Checks that the driver kept every setting in the config. See
 /// [`check_applied`].
-#[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))] // used by the backends
+#[cfg_attr(
+    not(any(windows, target_os = "linux", target_os = "macos")),
+    allow(dead_code)
+)] // used by the backends
 pub(crate) fn check_applied_config<P: AsRef<str>, D: crate::config::Direction>(
     config: &crate::SerialConfig<P, D>,
     actual: &LineSettings,

@@ -10,8 +10,11 @@ All notable changes to this project are documented here. The format follows
 
 - macOS: `available_ports` lists serial ports from IOKit as `/dev/cu.*` paths,
   with vendor and product IDs, serial number, manufacturer, product name, USB
-  location and interface for USB adapters. Opening a port is not supported
-  yet.
+  location and interface for USB adapters.
+- macOS: the blocking and tokio streams, line settings (any baud rate the
+  driver accepts), DTR, RTS, break, modem status and `wait_line_change`.
+  Mark and space parity and RS-485 mode return `Unsupported`; macOS has
+  neither.
 
 ### Changed
 

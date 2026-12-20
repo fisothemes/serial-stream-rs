@@ -9,7 +9,10 @@ mod serde_millis;
 mod stop_bits;
 
 // Only systems with a backend read the direction kind.
-#[cfg_attr(not(any(windows, target_os = "linux")), allow(unused_imports))]
+#[cfg_attr(
+    not(any(windows, target_os = "linux", target_os = "macos")),
+    allow(unused_imports)
+)]
 pub(crate) use direction::{Direction, DirectionKind};
 use std::io;
 use std::time::Duration;
