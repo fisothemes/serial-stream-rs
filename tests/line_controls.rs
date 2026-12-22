@@ -241,18 +241,26 @@ fn check_flow_turns_off(flow: FlowControl, hold: impl FnOnce(&mut SerialStream))
     hold(&mut gateway);
     thread::sleep(SETTLE);
 
-    // 50 bytes take about 52 ms at 9600 baud.
-    app.write_all(&[0x55; 50]).unwrap();
-    thread::sleep(Duration::from_millis(300));
-    assert_eq!(
-        gateway.bytes_to_read().unwrap(),
-        0,
-        "{flow:?} flow control didn't hold the bytes back"
-    );
+    // Drivers without a send buffer, such as com0com's, hold the write itself
+    // until the bytes go out, so it runs on its own thread. The timeout ends
+    // it if turning flow control off doesn't work.
+    app.set_write_timeout(Duration::from_secs(2)).unwrap();
+    let controls = app.line_controls().clone();
+    thread::scope(|scope| {
+        // 50 bytes take about 52 ms at 9600 baud.
+        let writing = scope.spawn(move || app.write_all(&[0x55; 50]));
+        thread::sleep(Duration::from_millis(300));
+        assert_eq!(
+            gateway.bytes_to_read().unwrap(),
+            0,
+            "{flow:?} flow control didn't hold the bytes back"
+        );
 
-    app.line_controls()
-        .set_flow_control(FlowControl::None)
-        .unwrap();
+        controls.set_flow_control(FlowControl::None).unwrap();
+        writing.join().unwrap().unwrap_or_else(|e| {
+            panic!("the write stayed held after {flow:?} flow control was turned off: {e}")
+        });
+    });
     thread::sleep(Duration::from_millis(300));
     assert_eq!(
         gateway.bytes_to_read().unwrap(),
