@@ -13,11 +13,11 @@ crate::stream::define_stream! {
     /// If the adapter is unplugged, every call fails with
     /// [`ErrorKind::NotConnected`](io::ErrorKind::NotConnected).
     ///
-    /// Each `write` goes to the driver as one call, and on a USB adapter that
-    /// is one USB transfer, which can take far longer than the bytes
-    /// themselves. Collect small writes into one buffer, or wrap the stream
-    /// in a [`BufWriter`](tokio::io::BufWriter), rather than writing a byte at
-    /// a time.
+    /// Each `write` goes to the driver as one call. On Windows, a USB
+    /// adapter's driver sends each call as its own USB transfer, which can
+    /// take far longer than the bytes themselves. Collect small writes into
+    /// one buffer, or wrap the stream in a [`BufWriter`](tokio::io::BufWriter),
+    /// rather than writing a byte at a time.
     ///
     /// On Windows, dropping the stream closes the port on the runtime's next
     /// I/O poll, not immediately. Opening the same port again straight away can
@@ -46,6 +46,8 @@ impl<D: Direction> SerialStream<D> {
     /// Waits until the driver has sent everything written so far.
     ///
     /// Some USB adapters report this before the last bit has left the wire.
+    /// On macOS, Apple's FTDI driver can report it late instead: after many
+    /// small writes, this can take up to 30 s.
     pub async fn flush_hardware(&mut self) -> io::Result<()> {
         self.inner().flush_hardware().await
     }

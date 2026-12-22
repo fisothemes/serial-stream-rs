@@ -12,11 +12,11 @@ crate::stream::define_stream! {
     /// and open the port again once it's back; until then `open` fails with
     /// [`ErrorKind::NotFound`](io::ErrorKind::NotFound).
     ///
-    /// Each `write` goes to the driver as one call, and on a USB adapter that
-    /// is one USB transfer, which can take far longer than the bytes
-    /// themselves. Collect small writes into one buffer, or wrap the stream
-    /// in a [`BufWriter`](std::io::BufWriter), rather than writing a byte at
-    /// a time.
+    /// Each `write` goes to the driver as one call. On Windows, a USB
+    /// adapter's driver sends each call as its own USB transfer, which can
+    /// take far longer than the bytes themselves. Collect small writes into
+    /// one buffer, or wrap the stream in a [`BufWriter`](std::io::BufWriter),
+    /// rather than writing a byte at a time.
     ///
     /// `D` is the direction typestate: [`FullDuplex`](crate::FullDuplex)
     /// streams can be split, [`HalfDuplex`](crate::HalfDuplex) streams let you
@@ -120,6 +120,8 @@ impl<D: Direction> SerialStream<D> {
     /// Blocks until the driver has sent everything written so far.
     ///
     /// Some USB adapters report this before the last bit has left the wire.
+    /// On macOS, Apple's FTDI driver can report it late instead: after many
+    /// small writes, this can take up to 30 s.
     ///
     /// Through a `BufWriter`, call `flush()` first so the buffered bytes reach
     /// the driver, then `get_mut().flush_hardware()`.

@@ -72,7 +72,7 @@ fn main() -> Result<()> {
 
 The read timeout applies to each `read` call. `read_exact` makes several reads, so it can take longer than the timeout, and if one of them times out, the bytes it already read are lost. For a message of known length, read into your own buffer until it's full.
 
-Each `write` is one call to the driver, and on a USB adapter one USB transfer. On an FTDI adapter at 921600 baud, sending one byte per `write` reached only 20% of the line speed, against 99% for large writes. Build each message in one buffer, or wrap the stream in a `BufWriter`.
+Each `write` is one call to the driver. On Windows, a USB adapter's driver turns each call into its own USB transfer: on an FTDI adapter at 921600 baud, sending one byte per `write` reached only 20% of the line speed, against 99% for large writes. Linux and macOS queue small writes and group them, so the same adapter reached 97% on both. Build each message in one buffer, or wrap the stream in a `BufWriter`, and it's fast everywhere.
 
 ### Reading Lines and Splitting Streams
 
@@ -338,6 +338,7 @@ Everything above works on macOS, with these differences:
 - `wait_line_change` compares the line levels every 10 ms, as macOS keeps no count of changes, so a pulse shorter than that can be missed. For the same reason it never reports a break; an incoming break reads as a 0x00 byte.
 - macOS applies flow control but never reports it back, so the crate remembers what you asked for, and can't tell when a driver ignores it.
 - Any baud rate the driver accepts works, through Apple's own speed call.
+- Closing a port waits until the driver has sent what was written, so the last bytes aren't lost. Apple's FTDI driver can be slow to report that it's done: the wait grows with the number of `write` calls, and after tens of thousands of one-byte writes, closing the port or calling `flush_hardware` took about 30 s, although every byte had already arrived. pyserial sees the same. After large writes, both take a fraction of a second, so batch small writes.
 - `purge` empties macOS's own buffers, but bytes already handed to the adapter can still go out. With an FTDI adapter held back by flow control, purged bytes were sent once flow control was turned off.
 - A port opens once at a time, as on Linux.
 - Apple's own CH340 driver doesn't fully work with early CH340 chips (its log reports "chip version: 0x30"): the chip rejects some of the driver's requests. Data and line settings work, but modem lines never change on either end, so hardware flow control can't work either. pyserial sees the same. FTDI adapters, which macOS also has a built-in driver for, are the safer choice for line control on a Mac.
