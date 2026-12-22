@@ -443,7 +443,8 @@ fn rs485_mode_raises_rts_while_sending() {
     drain_events(watch);
     assert!(
         !watch.modem_status().unwrap().cts,
-        "RTS should be low while idle in RS-485 mode"
+        "RTS should be low while idle in RS-485 mode; if it's high, the driver \
+         accepted the mode but ignores it (FTDI's Windows driver does this)"
     );
 
     // 64 bytes at 9600 baud take about 67 ms on the wire: long enough for a
@@ -466,8 +467,8 @@ fn rs485_mode_raises_rts_while_sending() {
 
     assert!(
         changes.contains(&true),
-        "CTS never went high while sending; the driver may accept RS-485 mode \
-         without switching RTS. Changes seen: {changes:?}"
+        "CTS never went high while sending: the driver accepted RS-485 mode but \
+         didn't switch RTS (FTDI's Windows driver does this). Changes seen: {changes:?}"
     );
     assert!(
         !watch.modem_status().unwrap().cts,

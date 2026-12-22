@@ -32,6 +32,13 @@ All notable changes to this project are documented here. The format follows
 
 ### Documentation
 
+- Writing: each `write` is one USB transfer on a USB adapter, so batch small
+  writes or use a `BufWriter`. Measured on FTDI: one-byte writes reach 20% of
+  921600 baud.
+- Windows: FTDI's driver accepts RS-485 toggle mode but ignores it. The
+  RS-485 test's failure messages now say so.
+- RS-232 adapters rarely carry more than about 1 Mbaud.
+- macOS: `purge` may not discard bytes already handed to the adapter.
 - macOS: `wait_line_change` never reports breaks, and `break_is_reported`
   skips there.
 - Docs and examples cover macOS alongside Windows and Linux: port names,

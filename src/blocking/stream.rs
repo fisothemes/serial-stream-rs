@@ -12,6 +12,12 @@ crate::stream::define_stream! {
     /// and open the port again once it's back; until then `open` fails with
     /// [`ErrorKind::NotFound`](io::ErrorKind::NotFound).
     ///
+    /// Each `write` goes to the driver as one call, and on a USB adapter that
+    /// is one USB transfer, which can take far longer than the bytes
+    /// themselves. Collect small writes into one buffer, or wrap the stream
+    /// in a [`BufWriter`](std::io::BufWriter), rather than writing a byte at
+    /// a time.
+    ///
     /// `D` is the direction typestate: [`FullDuplex`](crate::FullDuplex)
     /// streams can be split, [`HalfDuplex`](crate::HalfDuplex) streams let you
     /// drive RTS through their [`line_controls`](SerialStream::line_controls),

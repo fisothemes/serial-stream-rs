@@ -72,6 +72,8 @@ fn main() -> Result<()> {
 
 The read timeout applies to each `read` call. `read_exact` makes several reads, so it can take longer than the timeout, and if one of them times out, the bytes it already read are lost. For a message of known length, read into your own buffer until it's full.
 
+Each `write` is one call to the driver, and on a USB adapter one USB transfer. On an FTDI adapter at 921600 baud, sending one byte per `write` reached only 20% of the line speed, against 99% for large writes. Build each message in one buffer, or wrap the stream in a `BufWriter`.
+
 ### Reading Lines and Splitting Streams
 
 For complex applications, you can simply split a `FullDuplex` stream into independent read and write halves. You can then integrate these with standard library tools like `BufReader` or `Send` them to another thread.
@@ -302,9 +304,11 @@ A stream that works on any runtime may come in a later release.
 
 ## Platform Notes
 
+On every platform: RS-232 adapters and cables rarely carry more than about 1 Mbaud reliably. Above that, expect corrupted bytes even when the adapter accepts the speed. TTL-level adapters and short cables go further.
+
 ### Windows
 
-- `AutoHalfDuplex` uses the driver's RTS toggle mode. Windows has no RTS delays, inverted RTS or bus termination, so setting any of them makes `open` return `ErrorKind::Unsupported`. Many USB adapters ignore RTS toggle mode entirely and handle RS-485 in their own hardware instead.
+- `AutoHalfDuplex` uses the driver's RTS toggle mode. Windows has no RTS delays, inverted RTS or bus termination, so setting any of them makes `open` return `ErrorKind::Unsupported`. Many USB adapters ignore RTS toggle mode entirely and handle RS-485 in their own hardware instead. FTDI's driver is one: it accepts the mode without error, but RTS doesn't follow the data. The `rs485_mode_raises_rts_while_sending` test shows whether a port really switches RTS.
 - Hardware flow control drives RTS, so it can't be combined with half-duplex modes.
 - On a com0com pair, writing to one end while the other end is closed waits forever. Set a write timeout (or use `tokio::time::timeout`) where that matters.
 - If a USB adapter is unplugged, every call on its open stream fails with `ErrorKind::NotConnected`, and `open` fails with `ErrorKind::NotFound` until it's back. See `examples/07_reconnect.rs`.
@@ -334,6 +338,7 @@ Everything above works on macOS, with these differences:
 - `wait_line_change` compares the line levels every 10 ms, as macOS keeps no count of changes, so a pulse shorter than that can be missed. For the same reason it never reports a break; an incoming break reads as a 0x00 byte.
 - macOS applies flow control but never reports it back, so the crate remembers what you asked for, and can't tell when a driver ignores it.
 - Any baud rate the driver accepts works, through Apple's own speed call.
+- `purge` empties macOS's own buffers, but bytes already handed to the adapter can still go out. With an FTDI adapter held back by flow control, purged bytes were sent once flow control was turned off.
 - A port opens once at a time, as on Linux.
 - Apple's own CH340 driver doesn't fully work with early CH340 chips (its log reports "chip version: 0x30"): the chip rejects some of the driver's requests. Data and line settings work, but modem lines never change on either end, so hardware flow control can't work either. pyserial sees the same. FTDI adapters, which macOS also has a built-in driver for, are the safer choice for line control on a Mac.
 
