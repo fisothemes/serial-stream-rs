@@ -3,18 +3,18 @@
 
 use crate::Purge;
 use crate::config::{Direction, SerialConfig};
-use crate::sys::{self, Port};
+use crate::sys::{self, Device, Port};
 use ::tokio::io::ReadBuf;
 use ::tokio::io::unix::AsyncFd;
 use std::io;
-use std::os::fd::{AsRawFd, BorrowedFd, OwnedFd};
+use std::os::fd::{AsRawFd, BorrowedFd};
 use std::sync::Arc;
 use std::task::{Context, Poll, ready};
 
 /// The port, shared by a stream, its split halves and their `LineControls`.
 #[derive(Debug, Clone)]
 pub(crate) struct InnerStream {
-    port: Arc<Port<AsyncFd<OwnedFd>>>,
+    port: Arc<Port<AsyncFd<Device>>>,
 }
 
 impl InnerStream {
@@ -22,7 +22,7 @@ impl InnerStream {
         config: &SerialConfig<P, D>,
     ) -> io::Result<Self> {
         let port = sys::open(config)?.map_io(|fd| {
-            // SAFETY: the `OwnedFd` keeps the same descriptor open until the
+            // SAFETY: the `Device` keeps the same descriptor open until the
             // `AsyncFd` drops it.
             unsafe { AsyncFd::register(fd) }.map_err(io::Error::from)
         })?;
@@ -98,7 +98,7 @@ impl InnerStream {
             .map_err(io::Error::other)?
     }
 
-    pub(crate) fn port(&self) -> &Port<AsyncFd<OwnedFd>> {
+    pub(crate) fn port(&self) -> &Port<AsyncFd<Device>> {
         &self.port
     }
 

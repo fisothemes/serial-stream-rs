@@ -9,7 +9,7 @@ use crate::sys::{LineSettings, Setting};
 use crate::{AutoHalfDuplex, FlowControl, LineChange, ModemStatus, Purge};
 use std::fs::OpenOptions;
 use std::io;
-use std::os::fd::{AsRawFd, BorrowedFd, OwnedFd, RawFd};
+use std::os::fd::{AsFd, AsRawFd, BorrowedFd, OwnedFd, RawFd};
 use std::os::unix::fs::OpenOptionsExt;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, PoisonError};
@@ -23,7 +23,7 @@ const LINE_POLL: Duration = Duration::from_millis(10);
 /// wait for it with `poll`.
 pub(crate) fn open<P: AsRef<str>, D: Direction>(
     config: &SerialConfig<P, D>,
-) -> io::Result<Port<OwnedFd>> {
+) -> io::Result<Port<Device>> {
     crate::sys::check_config(config)?;
     check_direction(config)?;
     let mut port = Port {
@@ -78,7 +78,7 @@ pub(crate) fn open<P: AsRef<str>, D: Direction>(
 
 /// Opens the device so that no other program can open it while we have it,
 /// matching Windows, where a port opens once at a time.
-fn open_exclusive(path: &str) -> io::Result<OwnedFd> {
+fn open_exclusive(path: &str) -> io::Result<Device> {
     let busy = || {
         io::Error::new(
             io::ErrorKind::PermissionDenied,
@@ -103,7 +103,7 @@ fn open_exclusive(path: &str) -> io::Result<OwnedFd> {
             ),
             _ => err,
         })?;
-    let fd = OwnedFd::from(file);
+    let fd = Device(OwnedFd::from(file));
 
     // Two locks: flock stops programs that check for it (pyserial with
     // `exclusive=True`, other instances of this crate), and TIOCEXCL makes the
@@ -119,6 +119,41 @@ fn open_exclusive(path: &str) -> io::Result<OwnedFd> {
     // SAFETY: `fd` is open; TIOCEXCL takes no argument.
     check(unsafe { libc::ioctl(fd.as_raw_fd(), libc::TIOCEXCL as _) })?;
     Ok(fd)
+}
+
+/// The port's descriptor.
+///
+/// It's non-blocking while open, but closing a non-blocking terminal on macOS
+/// and the BSDs throws away output the driver hasn't sent yet. So the drop
+/// makes it blocking first, and the close waits for queued bytes to go out,
+/// as closing a `TcpStream` does.
+#[derive(Debug)]
+pub(crate) struct Device(OwnedFd);
+
+impl Drop for Device {
+    fn drop(&mut self) {
+        let fd = self.0.as_raw_fd();
+        // Best effort: if this fails, the close only loses unsent bytes.
+        // SAFETY: `fd` is open; F_GETFL and F_SETFL take and return plain flags.
+        unsafe {
+            let flags = libc::fcntl(fd, libc::F_GETFL);
+            if flags != -1 {
+                libc::fcntl(fd, libc::F_SETFL, flags & !libc::O_NONBLOCK);
+            }
+        }
+    }
+}
+
+impl AsRawFd for Device {
+    fn as_raw_fd(&self) -> RawFd {
+        self.0.as_raw_fd()
+    }
+}
+
+impl AsFd for Device {
+    fn as_fd(&self) -> BorrowedFd<'_> {
+        self.0.as_fd()
+    }
 }
 
 fn check_direction<P: AsRef<str>, D: Direction>(config: &SerialConfig<P, D>) -> io::Result<()> {

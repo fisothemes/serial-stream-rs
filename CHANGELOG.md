@@ -14,6 +14,14 @@ All notable changes to this project are documented here. The format follows
   RTS in RS-485 mode, by watching CTS on the other end of a null modem. It
   skips on ports without RS-485 mode.
 
+### Fixed
+
+- macOS: closing a port no longer throws away bytes still waiting to be
+  sent. A non-blocking terminal on macOS drops its unsent output when it
+  closes, so the port is made blocking just before the close, which then
+  waits for the bytes to go out. Found with the `split_across_threads` test,
+  which froze on FTDI adapters because the echoed reply was lost.
+
 ### Documentation
 
 - Docs and examples cover macOS alongside Windows and Linux: port names,

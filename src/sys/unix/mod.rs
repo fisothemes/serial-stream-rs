@@ -15,6 +15,6 @@ mod termios;
 pub(crate) use crate::sys::iokit::available_ports;
 #[cfg(feature = "tokio")]
 pub(crate) use port::Cancel;
-pub(crate) use port::{Port, open};
+pub(crate) use port::{Device, Port, open};
 #[cfg(target_os = "linux")]
 pub(crate) use sysfs::available_ports;

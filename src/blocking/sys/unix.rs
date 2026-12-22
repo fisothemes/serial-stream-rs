@@ -7,7 +7,7 @@
 
 use crate::Purge;
 use crate::config::{Direction, SerialConfig};
-use crate::sys::{self, Port};
+use crate::sys::{self, Device, Port};
 use std::io;
 use std::os::fd::{AsRawFd, BorrowedFd, FromRawFd, OwnedFd, RawFd};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -22,7 +22,7 @@ pub(crate) struct InnerStream {
 
 #[derive(Debug)]
 struct Shared {
-    port: Port<OwnedFd>,
+    port: Port<Device>,
     timeouts: Mutex<Timeouts>,
     read_wake: Wake,
     write_wake: Wake,
@@ -111,7 +111,7 @@ impl InnerStream {
         Ok(self.port().queue_lengths()?.1)
     }
 
-    pub(crate) fn port(&self) -> &Port<OwnedFd> {
+    pub(crate) fn port(&self) -> &Port<Device> {
         &self.shared.port
     }
 

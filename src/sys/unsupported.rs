@@ -14,11 +14,14 @@ use std::time::Duration;
 
 pub(crate) fn open<P: AsRef<str>, D: Direction>(
     config: &SerialConfig<P, D>,
-) -> io::Result<Port<std::os::fd::OwnedFd>> {
+) -> io::Result<Port<Device>> {
     // Same order as the real backends, so a bad config fails the same way.
     crate::sys::check_config(config)?;
     Err(unsupported())
 }
+
+/// Matches the Unix backend's descriptor type.
+pub(crate) type Device = std::os::fd::OwnedFd;
 
 /// Uninhabited: no port can be opened, so every method is unreachable.
 #[derive(Debug)]
