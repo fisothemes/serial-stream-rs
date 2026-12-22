@@ -10,12 +10,20 @@ All notable changes to this project are documented here. The format follows
 
 - Example `16_throughput`: measures a pair of ports in large writes and in
   one-byte writes, checking every byte.
+- Tests `hardware_flow_can_be_turned_off` and `software_flow_can_be_turned_off`:
+  bytes held back by flow control must go out once it's turned off.
 - Test `rs485_mode_raises_rts_while_sending`: checks the driver really drives
   RTS in RS-485 mode, by watching CTS on the other end of a null modem. It
   skips on ports without RS-485 mode.
 
 ### Fixed
 
+- macOS: flow control works with FTDI adapters. macOS applies it but never
+  reports it, so the read-back refused it, and any later settings change
+  turned it off. The port now remembers the flow control asked for. Turning
+  flow control off on an open port was also ignored by the driver unless the
+  speed changed in the same call, so applying settings now steps through two
+  classic speeds before setting the real one.
 - macOS: closing a port no longer throws away bytes still waiting to be
   sent. A non-blocking terminal on macOS drops its unsent output when it
   closes, so the port is made blocking just before the close, which then
@@ -24,6 +32,8 @@ All notable changes to this project are documented here. The format follows
 
 ### Documentation
 
+- macOS: `wait_line_change` never reports breaks, and `break_is_reported`
+  skips there.
 - Docs and examples cover macOS alongside Windows and Linux: port names,
   locations, RS-485 support, how ports close, and which virtual pairs the
   examples work with.

@@ -1,7 +1,7 @@
 //! Line settings on macOS: the standard termios calls, plus Apple's
 //! `IOSSIOSPEED` call for the speed, which takes any baud rate the driver
 //! accepts. `tcsetattr` itself only takes the classic speeds there, so it
-//! always gets 9600 first, as serial2 does.
+//! always gets a classic speed first, as serial2 does.
 
 use crate::sys::check;
 use crate::sys::{LineSettings, Setting};
@@ -18,8 +18,8 @@ const XOFF: u8 = 0x13;
 /// define it.
 const IOSSIOSPEED: libc::c_ulong = 0x8008_5402;
 
-/// A speed `tcsetattr` accepts on every Mac, replaced right after.
-const CLASSIC_SPEED: libc::speed_t = 9600;
+/// Speeds `tcsetattr` accepts on every Mac, replaced right after.
+const CLASSIC_SPEEDS: [libc::speed_t; 2] = [19200, 9600];
 
 pub(crate) fn get(fd: RawFd) -> io::Result<termios> {
     // SAFETY: an all-zero termios is valid; `tcgetattr` fills it in.
@@ -30,13 +30,19 @@ pub(crate) fn get(fd: RawFd) -> io::Result<termios> {
 }
 
 /// Applies the settings at once, without waiting for output to drain.
+///
+/// Some drivers (FTDI's, at least) ignore flow control being turned off
+/// unless the speed changes in the same call. Two different classic speeds
+/// make sure one call changes it, whatever the speed was before.
 pub(crate) fn put(fd: RawFd, termios: &termios) -> io::Result<()> {
     let speed = termios.c_ospeed;
-    let mut classic = *termios;
-    classic.c_ispeed = CLASSIC_SPEED;
-    classic.c_ospeed = CLASSIC_SPEED;
-    // SAFETY: `fd` is open and `classic` is valid for the call.
-    check(unsafe { libc::tcsetattr(fd, libc::TCSANOW, &classic) })?;
+    for classic_speed in CLASSIC_SPEEDS {
+        let mut classic = *termios;
+        classic.c_ispeed = classic_speed;
+        classic.c_ospeed = classic_speed;
+        // SAFETY: `fd` is open and `classic` is valid for the call.
+        check(unsafe { libc::tcsetattr(fd, libc::TCSANOW, &classic) })?;
+    }
     // SAFETY: `fd` is open and `speed` is a valid `speed_t`.
     check(unsafe { libc::ioctl(fd, IOSSIOSPEED, &speed) })?;
     Ok(())
@@ -152,6 +158,6 @@ pub(crate) fn read(termios: &termios) -> io::Result<LineSettings> {
     })
 }
 
-pub(crate) fn hardware_flow(termios: &termios) -> bool {
+fn hardware_flow(termios: &termios) -> bool {
     termios.c_cflag & libc::CRTSCTS != 0
 }

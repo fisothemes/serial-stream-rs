@@ -12,7 +12,7 @@ use std::io;
 use std::os::fd::{AsFd, AsRawFd, BorrowedFd, OwnedFd, RawFd};
 use std::os::unix::fs::OpenOptionsExt;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -29,6 +29,7 @@ pub(crate) fn open<P: AsRef<str>, D: Direction>(
     let mut port = Port {
         io: open_exclusive(config.port().as_str())?,
         line_events: Mutex::new(None),
+        flow_control: Mutex::new(config.flow_control()),
     };
 
     let mut termios = termios::get(port.raw())?;
@@ -176,6 +177,9 @@ pub(crate) struct Port<H> {
     /// for the length of a wait, so a second wait queues behind the first, as
     /// on Windows. `None` if it couldn't be read at the open.
     line_events: Mutex<Option<LineState>>,
+    /// The flow control asked for. macOS applies it but `tcgetattr` never
+    /// reports it, so a settings change would turn it off without this.
+    flow_control: Mutex<FlowControl>,
 }
 
 /// What a line-change wait compares.
@@ -237,6 +241,7 @@ impl<H: AsRawFd> Port<H> {
         Ok(Port {
             io: change(self.io)?,
             line_events: self.line_events,
+            flow_control: self.flow_control,
         })
     }
 
@@ -290,14 +295,32 @@ impl<H: AsRawFd> Port<H> {
     }
 
     pub(crate) fn line_settings(&self) -> io::Result<LineSettings> {
-        termios::read(&termios::get(self.raw())?)
+        let mut settings = termios::read(&termios::get(self.raw())?)?;
+        // macOS doesn't report flow control, so report what was asked for.
+        if cfg!(target_os = "macos") {
+            settings.flow_control = *self.flow_control();
+        }
+        Ok(settings)
     }
 
     pub(crate) fn set_line_setting(&self, setting: Setting) -> io::Result<()> {
         // Unlike Windows, changing settings leaves DTR and RTS alone.
+        let mut flow_control = self.flow_control();
         let mut termios = termios::get(self.raw())?;
+        termios::set(&mut termios, Setting::FlowControl(*flow_control))?;
         termios::set(&mut termios, setting)?;
-        termios::put(self.raw(), &termios)
+        termios::put(self.raw(), &termios)?;
+        if let Setting::FlowControl(flow) = setting {
+            *flow_control = flow;
+        }
+        Ok(())
+    }
+
+    fn flow_control(&self) -> MutexGuard<'_, FlowControl> {
+        // A plain `Copy` value, so a poisoned lock is still consistent.
+        self.flow_control
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
     }
 
     pub(crate) fn set_dtr(&self, level: bool) -> io::Result<()> {
@@ -306,7 +329,7 @@ impl<H: AsRawFd> Port<H> {
 
     /// Drives RTS by hand, if hardware flow control isn't using it.
     pub(crate) fn set_rts(&self, level: bool) -> io::Result<()> {
-        if termios::hardware_flow(&termios::get(self.raw())?) {
+        if *self.flow_control() == FlowControl::Hardware {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
                 "RTS is driven by hardware flow control; turn flow control off to set it",

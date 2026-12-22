@@ -28,7 +28,8 @@ pub struct ModemStatus {
 pub struct LineChange {
     /// The input lines when the wait ended.
     pub modem_status: ModemStatus,
-    /// Whether a break arrived since the previous wait.
+    /// Whether a break arrived since the previous wait. Always `false` on
+    /// macOS, which doesn't report breaks.
     pub break_received: bool,
 }
 

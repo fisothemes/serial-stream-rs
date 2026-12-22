@@ -184,6 +184,10 @@ fn wait_times_out() {
 #[test]
 fn break_is_reported() {
     let (_lock, (a, b)) = require_ports!();
+    if cfg!(target_os = "macos") {
+        eprintln!("skipped: line waits on macOS compare levels, so they can't see a break");
+        return;
+    }
     let app = SerialStream::open(&a).unwrap();
     let gateway = SerialStream::open(&b).unwrap();
     let watcher = gateway.line_controls().clone();
@@ -226,6 +230,48 @@ fn rts_is_refused_under_hardware_flow_control() {
         .set_flow_control(FlowControl::None)
         .unwrap();
     stream.line_controls().set_rts(true).unwrap();
+}
+
+/// Bytes held back by flow control must go out once it's turned off.
+fn check_flow_turns_off(flow: FlowControl, hold: impl FnOnce(&mut SerialStream)) {
+    let (_lock, (a, b)) = require_ports!();
+    // RTS low on the other end holds back hardware flow control.
+    let mut gateway = SerialStream::open(SerialConfig::new(&b).with_rts(false)).unwrap();
+    let mut app = SerialStream::open(SerialConfig::new(&a).with_flow_control(flow)).unwrap();
+    hold(&mut gateway);
+    thread::sleep(SETTLE);
+
+    // 50 bytes take about 52 ms at 9600 baud.
+    app.write_all(&[0x55; 50]).unwrap();
+    thread::sleep(Duration::from_millis(300));
+    assert_eq!(
+        gateway.bytes_to_read().unwrap(),
+        0,
+        "{flow:?} flow control didn't hold the bytes back"
+    );
+
+    app.line_controls()
+        .set_flow_control(FlowControl::None)
+        .unwrap();
+    thread::sleep(Duration::from_millis(300));
+    assert_eq!(
+        gateway.bytes_to_read().unwrap(),
+        50,
+        "the bytes didn't go out after {flow:?} flow control was turned off"
+    );
+}
+
+#[test]
+fn hardware_flow_can_be_turned_off() {
+    check_flow_turns_off(FlowControl::Hardware, |_| {});
+}
+
+#[test]
+fn software_flow_can_be_turned_off() {
+    // XOFF from the other end holds back software flow control.
+    check_flow_turns_off(FlowControl::Software, |gateway| {
+        gateway.write_all(&[0x13]).unwrap();
+    });
 }
 
 #[test]

@@ -142,6 +142,6 @@ pub(crate) fn read(termios: &termios2) -> io::Result<LineSettings> {
     })
 }
 
-pub(crate) fn hardware_flow(termios: &termios2) -> bool {
+fn hardware_flow(termios: &termios2) -> bool {
     termios.c_cflag & libc::CRTSCTS != 0
 }
