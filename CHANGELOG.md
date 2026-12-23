@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.1.0-alpha.8]
+
 ### Added
 
 - Examples `17_find_port` (open an adapter by serial number or USB IDs),
@@ -276,7 +278,8 @@ First release. Windows only: on other platforms `open` returns
 - `serde` feature: `Serialize`/`Deserialize` for `SerialConfig` and its setting
   types, with durations stored as milliseconds.
 
-[Unreleased]: https://github.com/fisothemes/serial-stream-rs/compare/v0.1.0-alpha.7...HEAD
+[Unreleased]: https://github.com/fisothemes/serial-stream-rs/compare/v0.1.0-alpha.8...HEAD
+[0.1.0-alpha.8]: https://github.com/fisothemes/serial-stream-rs/compare/v0.1.0-alpha.7...v0.1.0-alpha.8
 [0.1.0-alpha.7]: https://github.com/fisothemes/serial-stream-rs/compare/v0.1.0-alpha.6...v0.1.0-alpha.7
 [0.1.0-alpha.6]: https://github.com/fisothemes/serial-stream-rs/compare/v0.1.0-alpha.5...v0.1.0-alpha.6
 [0.1.0-alpha.5]: https://github.com/fisothemes/serial-stream-rs/compare/v0.1.0-alpha.4...v0.1.0-alpha.5
