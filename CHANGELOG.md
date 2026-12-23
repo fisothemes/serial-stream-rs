@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Documentation
+
+- README: the half-duplex types stop your own program from reading and writing
+  at the same time, not other devices on the bus from sending. The README
+  said you didn't need to worry about bus collisions, which was wrong.
+
 ## [0.1.0-alpha.8]
 
 ### Added

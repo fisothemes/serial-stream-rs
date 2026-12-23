@@ -168,9 +168,9 @@ A wait says "something may have changed", not what changed, so compare `modem_st
 
 ### Half-Duplex and RS-485 (Typestate Safety)
 
-`serial-stream` uses generic marker types to enforce hardware safety. `FullDuplex` ports allow splitting across threads, while half-duplex configurations strictly enforce turn-taking on the bus.
+`serial-stream` uses generic marker types to keep track of a port's direction. `FullDuplex` ports allow splitting across threads, while half-duplex ports make your program take turns: it can't read and write at the same time. Other devices on the bus can still talk over you, so your protocol needs to handle that.
 
-You can operate in **Manual Half-Duplex** (where you manually toggle the **RTS** pin) or **Automatic Half-Duplex** (where the driver handles the toggling for **RS-485**). The typestate pattern lets you switch between them at any point without closing the port.
+You can operate in **Manual Half-Duplex** (where you manually toggle the **RTS** pin) or **Automatic Half-Duplex** (where the driver handles the toggling for **RS-485**). The typestate pattern lets you switch between the two without closing the port, and if the port has no RS-485 mode, you get your stream back with the error.
 
 ```rust,no_run
 use serial_stream::{
@@ -186,8 +186,8 @@ fn main() -> Result<()> {
 
     let mut bus = SerialStream::open(config)?;
 
-    // `bus.try_split()?` doesn't exist for HalfDuplex streams, so you don't need to
-    // worry about bus collisions.
+    // `bus.try_split()?` doesn't exist for HalfDuplex streams, so your program
+    // can't start reading in the middle of a write.
 
     // Manually wake up a sleeping sensor by holding RTS high.
     bus.line_controls().set_rts(true)?;
@@ -219,7 +219,7 @@ fn main() -> Result<()> {
 
 ### Handling Thread Interrupts and Stream Closures
 
-Under normal circumstances the port should automatically close when streams are dropped. However, if a stream is split across threads, simply dropping the writer will not wake up a permanently blocked reader thread.
+The port closes automatically when you drop the stream, along with any halves and cloned `LineControls`. However, if a stream is split across threads, simply dropping the writer will not wake up a permanently blocked reader thread.
 
 To handle graceful shutdowns in that situation, there is a `.purge()` API. It plays the role of `TcpStream::shutdown()`: it tells the driver to abort pending operations and discard buffered data, which wakes a thread blocked in a read.
 
@@ -374,7 +374,7 @@ cargo run --example 11_tokio_split --features tokio -- COM3 COM6
 
 On Linux and macOS, pass device paths instead, such as `-- /dev/ttyUSB0 /dev/ttyUSB1` or `-- /dev/cu.usbserial-130 /dev/cu.usbserial-140`.
 
-For a transparent relay between two ports, the core of a serial gateway, see `14_tokio_relay`. It copies bytes both ways, mirrors DTR, RTS and breaks, and taps the traffic without slowing it.
+For a transparent relay between two ports, the core of a serial gateway, see `14_tokio_relay`. It copies bytes both ways, mirrors DTR, RTS and breaks, and logs the traffic without slowing it (if the log falls behind, it skips some).
 
 For messages that end in a delimiter, see `08_delimited_messages` (std's `BufReader::read_until`) and `13_tokio_codec` (tokio-util codecs). For start and end bytes with a checksum, see `15_tokio_framed_protocol`, which writes its own codec. A single `read` returns whatever has arrived, which may be part of a message or several, so framing belongs in a reader like these.
 
