@@ -74,3 +74,11 @@ required-features = ["tokio"]
 [[example]]
 name = "15_tokio_framed_protocol"
 required-features = ["tokio"]
+
+[[example]]
+name = "20_tokio_tcp_bridge"
+required-features = ["tokio"]
+
+[[example]]
+name = "21_toml_config"
+required-features = ["serde"]

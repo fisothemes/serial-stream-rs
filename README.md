@@ -379,3 +379,11 @@ For a transparent relay between two ports, the core of a serial gateway, see `14
 For messages that end in a delimiter, see `08_delimited_messages` (std's `BufReader::read_until`) and `13_tokio_codec` (tokio-util codecs). For start and end bytes with a checksum, see `15_tokio_framed_protocol`, which writes its own codec. A single `read` returns whatever has arrived, which may be part of a message or several, so framing belongs in a reader like these.
 
 To see how fast a pair of ports goes, run `16_throughput` with `--release`. It reports the rate in large writes and in one-byte writes, as a share of the line rate.
+
+A few tools that come in handy:
+
+- `17_find_port` opens an adapter by its serial number or USB IDs, whatever name the OS gave it this time.
+- `18_hex_monitor` prints everything a port receives in hex and as text, with timestamps, for working out an unknown protocol.
+- `19_command_retry` sends commands and waits for each reply, retrying on a timeout: the shape of most device drivers.
+- `20_tokio_tcp_bridge` makes a port reachable over TCP, like `ser2net`.
+- `21_toml_config` loads a port's settings from a TOML file, with the `serde` feature.

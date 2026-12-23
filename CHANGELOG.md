@@ -8,6 +8,11 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Examples `17_find_port` (open an adapter by serial number or USB IDs),
+  `18_hex_monitor` (hex and text dump with timestamps), `19_command_retry`
+  (commands with reply timeouts and retries), `20_tokio_tcp_bridge` (a
+  serial port over TCP, like `ser2net`) and `21_toml_config` (port settings
+  from a TOML file).
 - Example `16_throughput`: measures a pair of ports in large writes and in
   one-byte writes, checking every byte.
 - Tests `hardware_flow_can_be_turned_off` and `software_flow_can_be_turned_off`:
