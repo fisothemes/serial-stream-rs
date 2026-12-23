@@ -21,11 +21,13 @@ impl InnerStream {
     pub(crate) fn open<P: AsRef<str>, D: Direction>(
         config: &SerialConfig<P, D>,
     ) -> io::Result<Self> {
-        let port = sys::open(config)?.map_io(|fd| {
-            // SAFETY: the `Device` keeps the same descriptor open until the
-            // `AsyncFd` drops it.
-            unsafe { AsyncFd::register(fd) }.map_err(io::Error::from)
-        })?;
+        let port = sys::open(config)
+            .map_err(|err| sys::with_port(config.port().as_str(), err))?
+            .map_io(|fd| {
+                // SAFETY: the `Device` keeps the same descriptor open until the
+                // `AsyncFd` drops it.
+                unsafe { AsyncFd::register(fd) }.map_err(io::Error::from)
+            })?;
         Ok(Self {
             port: Arc::new(port),
         })

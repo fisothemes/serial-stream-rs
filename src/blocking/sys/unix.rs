@@ -40,7 +40,8 @@ impl InnerStream {
     ) -> io::Result<Self> {
         Ok(Self {
             shared: Arc::new(Shared {
-                port: sys::open(config)?,
+                port: sys::open(config)
+                    .map_err(|err| sys::with_port(config.port().as_str(), err))?,
                 // Like `TcpStream`, a new stream has no timeouts.
                 timeouts: Mutex::new(Timeouts {
                     read: None,

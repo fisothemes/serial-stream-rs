@@ -43,7 +43,8 @@ impl InnerStream {
             read: None,
             write: None,
         };
-        let port = sys::open(config, timeouts.read, timeouts.write)?;
+        let port = sys::open(config, timeouts.read, timeouts.write)
+            .map_err(|err| sys::with_port(config.port().as_str(), err))?;
         Ok(Self {
             shared: Arc::new(Shared {
                 port,

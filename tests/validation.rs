@@ -41,6 +41,13 @@ fn valid_pairs_reach_the_open() {
 }
 
 #[test]
+fn a_missing_port_is_named_in_the_error() {
+    let err = SerialStream::open(NO_PORT).unwrap_err();
+    assert_eq!(err.kind(), ErrorKind::NotFound, "{err}");
+    assert!(err.to_string().contains(NO_PORT), "{err}");
+}
+
+#[test]
 fn data_bits_sort_by_count() {
     assert!(DataBits::Five < DataBits::Six);
     assert!(DataBits::Seven < DataBits::Eight);

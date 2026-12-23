@@ -5,8 +5,8 @@
 //! configures the port.
 
 use crate::{BaudRate, DataBits, FlowControl, Parity, StopBits};
-use std::io;
 use std::time::Duration;
+use std::{error, fmt, io};
 
 #[cfg(any(windows, test))]
 mod device_id;
@@ -174,6 +174,40 @@ pub(crate) fn check_timeout(timeout: Option<Duration>) -> io::Result<()> {
     Ok(())
 }
 
+/// Puts the port's name in an error from opening it, so a typo in one of two
+/// names says which. Keeps the error's kind, and the original error stays
+/// reachable through `source()`, with its OS error code.
+pub(crate) fn with_port(port: &str, err: io::Error) -> io::Error {
+    if err.to_string().contains(port) {
+        return err;
+    }
+    io::Error::new(
+        err.kind(),
+        PortError {
+            port: port.to_owned(),
+            source: err,
+        },
+    )
+}
+
+#[derive(Debug)]
+struct PortError {
+    port: String,
+    source: io::Error,
+}
+
+impl fmt::Display for PortError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}: {}", self.port, self.source)
+    }
+}
+
+impl error::Error for PortError {
+    fn source(&self) -> Option<&(dyn error::Error + 'static)> {
+        Some(&self.source)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -206,6 +240,29 @@ mod tests {
         assert_eq!(
             err.to_string(),
             "the driver didn't apply parity mark (it reports none)"
+        );
+    }
+
+    #[test]
+    fn open_errors_name_the_port() {
+        let err = with_port("COM9", io::Error::from_raw_os_error(2));
+        assert_eq!(err.kind(), io::ErrorKind::NotFound);
+        assert!(err.to_string().starts_with("COM9: "), "{err}");
+        let source = std::error::Error::source(&err)
+            .and_then(|s| s.downcast_ref::<io::Error>())
+            .expect("the original error");
+        assert_eq!(source.raw_os_error(), Some(2));
+    }
+
+    #[test]
+    fn a_name_already_in_the_message_isnt_repeated() {
+        let err = io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            "COM9 is open in another program",
+        );
+        assert_eq!(
+            with_port("COM9", err).to_string(),
+            "COM9 is open in another program"
         );
     }
 }

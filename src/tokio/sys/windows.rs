@@ -31,11 +31,13 @@ impl InnerStream {
     ) -> io::Result<Self> {
         // Reads return as soon as any byte arrives and never time out; async
         // callers use `tokio::time::timeout` instead.
-        let port = sys::open(config, None, None)?.map_io(|handle: OwnedHandle| {
-            // SAFETY: the handle is overlapped and owned; ownership moves to
-            // tokio, which closes it on failure as well.
-            unsafe { NamedPipeClient::from_raw_handle(handle.into_raw_handle()) }
-        })?;
+        let port = sys::open(config, None, None)
+            .map_err(|err| sys::with_port(config.port().as_str(), err))?
+            .map_io(|handle: OwnedHandle| {
+                // SAFETY: the handle is overlapped and owned; ownership moves to
+                // tokio, which closes it on failure as well.
+                unsafe { NamedPipeClient::from_raw_handle(handle.into_raw_handle()) }
+            })?;
         Ok(Self {
             port: Arc::new(port),
         })

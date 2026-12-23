@@ -21,6 +21,13 @@ All notable changes to this project are documented here. The format follows
   RTS in RS-485 mode, by watching CTS on the other end of a null modem. It
   skips on ports without RS-485 mode.
 
+### Changed
+
+- Errors from `open` name the port, such as `COM9: The system cannot find
+  the file specified`, so with two ports you can tell which name was wrong.
+  The error kind is unchanged, and the original error, with its OS error
+  code, is reachable through `std::error::Error::source`.
+
 ### Fixed
 
 - macOS: flow control works with FTDI adapters. macOS applies it but never
